@@ -1535,6 +1535,13 @@ static void test_dialogs(void)
 		CHECK(GetNextDlgTabItem(h, check, FALSE) == GetDlgItem(h, 103));
 		CHECK(CheckRadioButton(h, 102, 103, 102));
 		CHECK(GetNextDlgTabItem(h, check, FALSE) == GetDlgItem(h, 102));
+		/* And Tab leaves the group both ways, though the click gave
+		 * 103 a tab stop too. */
+		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 102), FALSE) == list);
+		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 102), TRUE) == check);
+		CHECK(CheckRadioButton(h, 102, 103, 103));
+		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 103), FALSE) == list);
+		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 103), TRUE) == check);
 
 		/* A sorted list box, from ANSI and Unicode senders. */
 		SendMessageA(list, LB_ADDSTRING, 0, (LPARAM)"pear");
