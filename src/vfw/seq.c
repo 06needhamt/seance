@@ -211,10 +211,15 @@ BOOL ic_seq_start_ex(COMPVARS *pc, const BITMAPINFO *in, DWORD rate,
 		s->budget = (DWORD)((uint64_t)pc->lDataRate * 1024 * scale / rate);
 
 	if ((pc->dwFlags & ICMF_COMPVARS_VALID) && pc->lpState && pc->cbState > 0) {
-		/* The bytes of state used; 0 or an ICERR_* if refused. */
+		/*
+		 * The bytes of state used, or an ICERR_* if refused.  Many
+		 * codecs answer ICERR_OK (0) on success rather than a byte
+		 * count, and msvfw32 ignores the answer, so only an error
+		 * fails.
+		 */
 		r = ic_send(pc->hic, ICM_SETSTATE, (DWORD_PTR)pc->lpState,
 			    (DWORD_PTR)pc->cbState);
-		if (r <= 0) {
+		if (r < 0) {
 			vfw_set_error("the codec refused the state (ICM_SETSTATE: %s)",
 				      icerr_name(r, err));
 			goto fail;

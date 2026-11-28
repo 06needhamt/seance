@@ -504,6 +504,13 @@ static int choose_input(HIC hic, const struct source *src, const char *forced,
 		f->fmt_size = vfw_format_size(&t.bih);
 		f->name = name;
 		f->tried |= 1u << i;
+		/*
+		 * A forced format that is the source's own needs no
+		 * conversion; going through I420 would lose chroma of 4:2:2
+		 * sources such as YUY2.
+		 */
+		if (forced && f->fmt_size == n && !memcmp(&t.bih, native, n))
+			return 0;
 		if (!(f->from = image_conv_new(native, n)) ||
 		    !(f->to = image_conv_new(&t.bih, f->fmt_size)))
 			return -1;
