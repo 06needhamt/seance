@@ -250,15 +250,39 @@ static HRESULT add_block(struct link *l, const void *block)
 	memcpy(&sig, (const BYTE *)block + 4, 4);
 	if (!block_ok(size, sig))
 		return E_INVALIDARG;
-	remove_block(l, sig);
-	if (l->extra_len + size > EXTRA_MAX)
+	/* Checked, and the new list made, before the old block goes, so a
+	 * failure keeps it; within what a load accepts back. */
+	long old = find_block(l, sig);
+	DWORD old_size = 0;
+	int count = 0;
+	if (old >= 0)
+		memcpy(&old_size, l->extra + old, 4);
+	for (size_t at = 0; l->extra_len - at >= 8; count++) {
+		DWORD bs;
+		memcpy(&bs, l->extra + at, 4);
+		at += bs;
+	}
+	if (l->extra_len - old_size + size > EXTRA_MAX ||
+	    (old < 0 && count >= BLOCKS_MAX))
 		return E_OUTOFMEMORY;
-	BYTE *p = realloc(l->extra, l->extra_len + size);
+	size_t len = l->extra_len - old_size + size;
+	BYTE *p = malloc(len);
 	if (!p)
 		return E_OUTOFMEMORY;
-	memcpy(p + l->extra_len, block, size);
+	size_t k = 0;
+	if (old >= 0) {
+		memcpy(p, l->extra, (size_t)old);
+		memcpy(p + old, l->extra + old + old_size,
+		       l->extra_len - old - old_size);
+		k = l->extra_len - old_size;
+	} else if (l->extra_len) {
+		memcpy(p, l->extra, l->extra_len);
+		k = l->extra_len;
+	}
+	memcpy(p + k, block, size);
+	free(l->extra);
 	l->extra = p;
-	l->extra_len += size;
+	l->extra_len = len;
 	l->sldf |= block_flag(sig);
 	l->dirty = 1;
 	return S_OK;
@@ -401,6 +425,8 @@ static HRESULT set_id_list(struct link *l, LPCITEMIDLIST pidl)
 		heap_free(heap_process(), 0, l->pidl);
 	l->pidl = c;
 	set_str(&l->path, pidl ? shell_pidl_path(pidl) : NULL);
+	/* A %NAME% target set before is not this one. */
+	remove_block(l, EXP_SZ_LINK_SIG);
 	l->dirty = 1;
 	return S_OK;
 }
@@ -1206,8 +1232,14 @@ static HRESULT parse(struct link *l, const BYTE *p, size_t n)
 		DWORD size = 0;
 		if (n - at < 4 || (get32(p, n, at, &size), size < 4))
 			break;
+		DWORD sig = 0;
 		if (i == BLOCKS_MAX || size < 8 || size > n - at ||
 		    at - xstart + size > EXTRA_MAX)
+			goto bad;
+		/* A known block is its own size, as sz_block and the rest
+		 * read it whole. */
+		get32(p, n, at + 4, &sig);
+		if (!block_ok(size, sig))
 			goto bad;
 		at += size;
 	}

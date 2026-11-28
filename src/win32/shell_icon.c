@@ -229,8 +229,8 @@ static UINT extract_icon_ex(const void *file, int index, HICON *large,
 		free(win);
 		return count > 0 ? (UINT)count : 0;
 	}
-	if (index < 0)
-		n = 1;
+	if (index < 0 && n > 1)
+		n = 1;		/* one icon, by resource id */
 	for (UINT i = 0; i < n; i++) {
 		int at = index < 0 ? index : index + (int)i;
 		if (!icon_exists(win, at))

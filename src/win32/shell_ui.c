@@ -761,18 +761,14 @@ struct dtarget {
  * here); else the source's preference; else a move on the same drive
  * and a copy to another.
  */
-static DWORD choose_effect(struct dtarget *t, IDataObject *d, DWORD keys,
-			   DWORD allowed)
+static DWORD effect_of(struct dtarget *t, IDataObject *d, char **p, int n,
+		       DWORD keys, DWORD allowed)
 {
-	char **p = NULL;
-	int n = d ? data_paths(d, &p) : -1;
 	DWORD want;
 
-	if (n <= 0) {
-		paths_free(p, n > 0 ? n : 0);
+	if (n <= 0)
 		return DROPEFFECT_NONE;
-	}
-	if ((keys & MK_CONTROL) && (keys & MK_SHIFT))
+	if (((keys & MK_CONTROL) && (keys & MK_SHIFT)) || (keys & MK_ALT))
 		want = DROPEFFECT_LINK;
 	else if (keys & MK_CONTROL)
 		want = DROPEFFECT_COPY;
@@ -786,7 +782,6 @@ static DWORD choose_effect(struct dtarget *t, IDataObject *d, DWORD keys,
 	} else
 		want = !strncasecmp(p[0], t->dir, 2) ? DROPEFFECT_MOVE :
 						       DROPEFFECT_COPY;
-	paths_free(p, n);
 	if (want == DROPEFFECT_LINK)
 		return DROPEFFECT_NONE;
 	if (want & allowed)
@@ -794,6 +789,16 @@ static DWORD choose_effect(struct dtarget *t, IDataObject *d, DWORD keys,
 	if (allowed & DROPEFFECT_COPY)
 		return DROPEFFECT_COPY;
 	return allowed & DROPEFFECT_MOVE;
+}
+
+static DWORD choose_effect(struct dtarget *t, IDataObject *d, DWORD keys,
+			   DWORD allowed)
+{
+	char **p = NULL;
+	int n = d ? data_paths(d, &p) : -1;
+	DWORD e = effect_of(t, d, p, n, keys, allowed);
+	paths_free(p, n > 0 ? n : 0);
+	return e;
 }
 
 static HRESULT WINAPI dt_QueryInterface(IDropTarget *This, REFIID riid,
@@ -872,9 +877,10 @@ static HRESULT WINAPI dt_Drop(IDropTarget *This, IDataObject *data,
 
 	if (!effect)
 		return E_INVALIDARG;
-	DWORD e = choose_effect(t, data, keys, *effect);
-	int n = e && data ? data_paths(data, &p) : 0;
-	if (n > 0)
+	/* The files are read once, for the effect and for the transfer. */
+	int n = data ? data_paths(data, &p) : -1;
+	DWORD e = effect_of(t, data, p, n, keys, *effect);
+	if (n > 0 && e)
 		hr = transfer(p, n, t->dir, e == DROPEFFECT_MOVE);
 	paths_free(p, n > 0 ? n : 0);
 	*effect = SUCCEEDED(hr) ? e : DROPEFFECT_NONE;
@@ -949,8 +955,9 @@ static int verb_ok(struct cmenu *m, int v)
 	int files = all_files(&m->it);
 	switch (v) {
 	case V_OPEN:
-	case V_PROPERTIES:
 		return m->it.n > 0;
+	case V_PROPERTIES:
+		return files;	/* the sheet reads file-system items only */
 	case V_EXPLORE:
 		return m->it.n == 1 && is_folder(m->it.path[0]);
 	case V_PASTE:
@@ -1036,11 +1043,11 @@ static void no_gui(const char *what, const char *name, const char *answer)
 	fprintf(stderr, "%s [%s]\n  (no GUI: %s)\n", what, name, answer);
 }
 
-static HRESULT clip_items(struct cmenu *m, DWORD effect)
+static HRESULT clip_set(struct items *it, DWORD effect)
 {
 	HRESULT (WINAPI *set_clip)(IDataObject *) = OLE("OleSetClipboard");
 	IDataObject *d;
-	HRESULT hr = new_dobj(&m->it, &d);
+	HRESULT hr = new_dobj(it, &d);
 
 	if (hr != S_OK)
 		return hr;
@@ -1061,25 +1068,73 @@ static HRESULT clip_items(struct cmenu *m, DWORD effect)
 	return hr;
 }
 
+static HRESULT clip_items(struct cmenu *m, DWORD effect)
+{
+	return clip_set(&m->it, effect);
+}
+
+/* After a cut was pasted only in part: the clipboard keeps what is still
+ * where it was, so a retry moves the rest. */
+static void keep_unmoved(char **p, int n)
+{
+	LPITEMIDLIST *left = calloc(n ? n : 1, sizeof(*left));
+	int k = 0;
+
+	for (int i = 0; left && i < n; i++) {
+		char *u = path_to_unix(p[i]);
+		struct stat st;
+		if (u && !lstat(u, &st) && (left[k] = shell_pidl_from_path(p[i])))
+			k++;
+		free(u);
+	}
+	struct items it;
+	if (left && k && !items_init(&it, NULL, NULL, (UINT)k,
+				     (LPCITEMIDLIST *)left)) {
+		clip_set(&it, DROPEFFECT_MOVE);
+		items_free(&it);
+	}
+	for (int i = 0; i < k; i++)
+		il_free(left[i]);
+	free(left);
+}
+
 static HRESULT paste_into(const char *dir)
 {
 	HRESULT (WINAPI *get_clip)(IDataObject **) = OLE("OleGetClipboard");
 	HRESULT (WINAPI *set_clip)(IDataObject *) = OLE("OleSetClipboard");
+	DWORD (WINAPI *seq)(void) = U32("GetClipboardSequenceNumber");
 	IDataObject *d = NULL;
 	char **p = NULL;
-	HRESULT hr = get_clip(&d);
+	int n = -1;
+	DWORD e = 0;
+	HRESULT hr = S_OK;
 
-	if (hr != S_OK || !d)
-		return FAILED(hr) ? hr : E_FAIL;
-	int n = data_paths(d, &p);
-	DWORD e = data_effect(d);
+	/* The paths and the effect from one clipboard: read again if it
+	 * changed in between. */
+	for (int tries = 0; tries < 4; tries++) {
+		DWORD before = seq();
+		hr = get_clip(&d);
+		if (hr != S_OK || !d)
+			return FAILED(hr) ? hr : E_FAIL;
+		n = data_paths(d, &p);
+		e = data_effect(d);
+		d->lpVtbl->Release(d);
+		d = NULL;
+		if (seq() == before)
+			break;
+		paths_free(p, n > 0 ? n : 0);
+		p = NULL;
+		n = -1;
+	}
 	int move = (e & DROPEFFECT_MOVE) && !(e & DROPEFFECT_COPY);
 	hr = n > 0 ? transfer(p, n, dir, move) : DV_E_FORMATETC;
-	paths_free(p, n > 0 ? n : 0);
-	d->lpVtbl->Release(d);
-	/* What was cut is gone once it is pasted. */
+	/* What was cut is gone once it is pasted; a part that wasn't stays
+	 * cut. */
 	if (SUCCEEDED(hr) && move)
 		set_clip(NULL);
+	else if (move && n > 0)
+		keep_unmoved(p, n);
+	paths_free(p, n > 0 ? n : 0);
 	return hr;
 }
 
@@ -1108,10 +1163,14 @@ static HRESULT delete_items(struct cmenu *m, int to_bin)
 	memset(&fo, 0, sizeof(fo));
 	fo.wFunc = FO_DELETE;
 	fo.pFrom = from;
-	fo.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI |
-		    (to_bin ? FOF_ALLOWUNDO : 0);
+	/* To the bin, an item that can't go there is kept (Explorer would
+	 * ask about deleting it for good); Shift deletes outright. */
+	fo.fFlags = FOF_NOERRORUI |
+		    (to_bin ? FOF_ALLOWUNDO : FOF_NOCONFIRMATION);
 	int r = op(&fo);
-	hr = r ? HRESULT_FROM_WIN32(r) : S_OK;
+	hr = r ? HRESULT_FROM_WIN32(r) :
+	     fo.fAnyOperationsAborted ? HRESULT_FROM_WIN32(ERROR_CANCELLED) :
+	     S_OK;
 out:
 	free(from);
 	return hr;
@@ -1696,6 +1755,26 @@ static LRESULT view_notify(struct view *v, const NMHDR *nm)
 		   nm->code == LVN_ENDLABELEDITW;
 	int i = d->item.iItem;
 
+	if (nm->code == LVN_ITEMCHANGED) {
+		/* The list's selection is the view's, whoever changed it. */
+		const NMLISTVIEW *c = (const NMLISTVIEW *)nm;
+		if (!(c->uChanged & LVIF_STATE))
+			return 0;
+		for (UINT k = 0; k < v->n; k++) {
+			if (c->iItem >= 0 && (UINT)c->iItem != k)
+				continue;
+			if (c->uNewState & LVIS_SELECTED)
+				v->sel[k] = 1;
+			else if (c->uOldState & LVIS_SELECTED)
+				v->sel[k] = 0;
+			if (c->uNewState & LVIS_FOCUSED)
+				v->focus = (int)k;
+			else if ((c->uOldState & LVIS_FOCUSED) &&
+				 v->focus == (int)k)
+				v->focus = -1;
+		}
+		return 0;
+	}
 	if (nm->code != LVN_BEGINLABELEDITW && nm->code != LVN_BEGINLABELEDITA &&
 	    nm->code != LVN_ENDLABELEDITW && nm->code != LVN_ENDLABELEDITA)
 		return 0;

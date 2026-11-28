@@ -656,12 +656,16 @@ static BOOL set_file_attributes(const void *name, int wide, DWORD attrs)
 
 	if (!p)
 		return FALSE;
-	if (stat(p, &st)) {
+	/* A symbolic link's own attributes are not kept on Linux, and a
+	 * chmod would change its target, so a link is left as it is. */
+	if (lstat(p, &st)) {
 		set_path_error(p);
 		ok = FALSE;
-	} else if (!S_ISDIR(st.st_mode)) {
+	} else if (S_ISREG(st.st_mode)) {
+		/* Clearing read-only gives the owner write only when no one
+		 * has it; existing write bits are kept as they are. */
 		mode_t m = attrs & FILE_ATTRIBUTE_READONLY ? st.st_mode & ~0222 :
-			   st.st_mode | 0200;
+			   st.st_mode & 0222 ? st.st_mode : st.st_mode | 0200;
 		if ((m & 07777) != (st.st_mode & 07777) && chmod(p, m & 07777)) {
 			set_path_error(p);
 			ok = FALSE;

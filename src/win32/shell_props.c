@@ -9,6 +9,7 @@
  * itself once it ends, as Explorer's does.
  */
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +40,10 @@ enum { ID_NAME = 101, ID_TYPE, ID_LOCATION, ID_SIZE, ID_CONTAINS,
 
 struct props {
 	UINT n;
+	int refs;		/* the caller's and each page copy's */
 	char **path;		/* Windows paths */
+	dev_t *dev;		/* each item's identity when the page was filled */
+	ino_t *ino;
 	int can_rename;
 	int ready;		/* WM_INITDIALOG is done */
 	DWORD ro_state;		/* BST_* when the page was filled */
@@ -148,6 +152,8 @@ static void props_free(struct props *p)
 	for (UINT i = 0; i < p->n; i++)
 		free(p->path[i]);
 	free(p->path);
+	free(p->dev);
+	free(p->ino);
 	free(p->tmpl);
 	free(p);
 }
@@ -193,10 +199,23 @@ static void size_text(char *out, size_t cch, unsigned long long v)
 		 x, unit[u], g);
 }
 
+/* The creation time, or -1 where the file system keeps none (st_ctime is
+ * the last status change, not creation). */
+static time_t birth_time(const char *u)
+{
+#ifdef STATX_BTIME
+	struct statx sx;
+	if (!statx(AT_FDCWD, u, 0, STATX_BTIME, &sx) &&
+	    (sx.stx_mask & STATX_BTIME))
+		return (time_t)sx.stx_btime.tv_sec;
+#endif
+	return (time_t)-1;
+}
+
 static void time_text(char *out, size_t cch, time_t t)
 {
 	struct tm tm;
-	if (localtime_r(&t, &tm))
+	if (t != (time_t)-1 && localtime_r(&t, &tm))
 		strftime(out, cch, "%Y-%m-%d %H:%M:%S", &tm);
 	else
 		snprintf(out, cch, "-");
@@ -285,7 +304,9 @@ static void fill_page(HWND page, struct props *p)
 					t.files++;
 				t.bytes += (unsigned long long)st.st_size;
 			}
-			created = st.st_ctime;
+			created = birth_time(u);
+			p->dev[i] = st.st_dev;
+			p->ino[i] = st.st_ino;
 			modified = st.st_mtime;
 			accessed = st.st_atime;
 		}
@@ -359,7 +380,23 @@ static int bad_name(const char *n)
 	       !strcmp(n, "..");
 }
 
-/* OK or Apply: FALSE leaves the page up (an invalid name). */
+/* Whether path i is still the item the page was filled for, not a file
+ * put in its place since. */
+static int same_item(const struct props *p, UINT i)
+{
+	char *u = path_to_unix(p->path[i]);
+	struct stat st;
+	int same = u && !stat(u, &st) && st.st_dev == p->dev[i] &&
+		   st.st_ino == p->ino[i];
+	free(u);
+	if (!same)
+		fprintf(stderr, "Properties [%s]\n  (refused: the item has "
+			"been removed or replaced)\n", p->path[i]);
+	return same;
+}
+
+/* OK or Apply: FALSE leaves the page up (an invalid name, an item that
+ * has changed, or a change that failed). */
 static BOOL apply(HWND page, struct props *p)
 {
 	LRESULT (WINAPI *send)(HWND, int, UINT, WPARAM, LPARAM) =
@@ -377,6 +414,10 @@ static BOOL apply(HWND page, struct props *p)
 		if (!name)
 			return FALSE;
 		if (strcmp(name, old)) {
+			if (!same_item(p, 0)) {
+				free(name);
+				return FALSE;
+			}
 			if (bad_name(name)) {
 				fprintf(stderr, "Rename [%s]\n  (refused: a "
 					"name cannot contain \\ / : * ? \" "
@@ -410,20 +451,33 @@ static BOOL apply(HWND page, struct props *p)
 		free(name);
 	}
 	DWORD ro = (DWORD)send(page, ID_READONLY, BM_GETCHECK, 0, 0);
+	BOOL ok = TRUE;
 	if (ro != p->ro_state && ro != BST_INDETERMINATE) {
 		for (UINT i = 0; i < p->n; i++) {
+			if (!same_item(p, i)) {
+				ok = FALSE;
+				continue;
+			}
 			DWORD a = attributes(p->path[i]);
 			WCHAR *w = utf8_to_utf16_dup(p->path[i]);
-			if (a != INVALID_FILE_ATTRIBUTES && w &&
-			    !(a & FILE_ATTRIBUTE_DIRECTORY))
-				set_attr(w, ro == BST_CHECKED ?
-					 a | FILE_ATTRIBUTE_READONLY :
-					 a & ~FILE_ATTRIBUTE_READONLY);
+			if (a == INVALID_FILE_ATTRIBUTES || !w)
+				ok = FALSE;
+			else if (!(a & FILE_ATTRIBUTE_DIRECTORY) &&
+				 !set_attr(w, ro == BST_CHECKED ?
+					   a | FILE_ATTRIBUTE_READONLY :
+					   a & ~FILE_ATTRIBUTE_READONLY)) {
+				fprintf(stderr, "Properties [%s]\n  (the "
+					"read-only attribute could not be "
+					"changed)\n", p->path[i]);
+				ok = FALSE;
+			}
 			free(w);
 		}
-		p->ro_state = ro;
+		/* Recorded only once it holds, so Apply can be tried again. */
+		if (ok)
+			p->ro_state = ro;
 	}
-	return TRUE;
+	return ok;
 }
 
 WINFN(INT_PTR) general_proc(HWND page, UINT msg, WPARAM wp, LPARAM lp)
@@ -464,10 +518,19 @@ WINFN(INT_PTR) general_proc(HWND page, UINT msg, WPARAM wp, LPARAM lp)
 	return FALSE;
 }
 
+static void props_unref(struct props *p)
+{
+	if (p && --p->refs <= 0)
+		props_free(p);
+}
+
 WINFN(UINT) general_callback(HWND h, UINT msg, PROPSHEETPAGEW *psp)
 {
-	if (msg == PSPCB_RELEASE && psp)
-		props_free((struct props *)psp->lParam);
+	struct props *p = psp ? (struct props *)psp->lParam : NULL;
+	if (msg == PSPCB_ADDREF && p)
+		p->refs++;
+	else if (msg == PSPCB_RELEASE)
+		props_unref(p);
 	return 1;
 }
 
@@ -501,10 +564,17 @@ HRESULT shell_properties(HWND owner, UINT n, char *const *paths)
 
 	if (!n || !paths)
 		return E_INVALIDARG;
-	if (!p || !(p->path = calloc(n, sizeof(*p->path)))) {
+	if (!p || !(p->path = calloc(n, sizeof(*p->path))) ||
+	    !(p->dev = calloc(n, sizeof(*p->dev))) ||
+	    !(p->ino = calloc(n, sizeof(*p->ino)))) {
+		if (p) {
+			free(p->path);
+			free(p->dev);
+		}
 		free(p);
 		return E_OUTOFMEMORY;
 	}
+	p->refs = 1;
 	for (UINT i = 0; i < n; i++) {
 		p->n = i + 1;
 		if (!paths[i] || !(p->path[i] = strdup(paths[i]))) {
@@ -550,10 +620,11 @@ HRESULT shell_properties(HWND owner, UINT n, char *const *paths)
 	h.ppsp = &page;
 	HWND w = (HWND)sheet(&h);
 	free(wtitle);
-	if (!w) {
-		/* PSPCB_RELEASE has run if the page was taken. */
+	/* The sheet's page copy holds its own reference, released with the
+	 * page; a sheet that failed before taking the page held none. */
+	props_unref(p);
+	if (!w || w == (HWND)-1)
 		return E_FAIL;
-	}
 	subclass(w, sheet_sub, SHEET_SUB_ID, 0);
 	return S_OK;
 }
