@@ -313,7 +313,16 @@ static char *parse_location(const char *spec, const char *win, int *index)
 	char *s = strdup(spec);
 	if (!s)
 		return NULL;
-	char *comma = strrchr(s, ',');
+	/* The index follows the last comma outside quotes; a quoted name
+	 * may hold commas of its own, and the index may be left out. */
+	char *comma = NULL;
+	int quoted = 0;
+	for (char *c = s; *c; c++) {
+		if (*c == '"')
+			quoted = !quoted;
+		else if (*c == ',' && !quoted)
+			comma = c;
+	}
 	*index = 0;
 	if (comma) {
 		*comma = 0;
@@ -532,6 +541,8 @@ static int sys_add(const char *file, int index)
 {
 	INT (WINAPI *add)(HIMAGELIST, HICON) =
 		builtin_export(&builtin_comctl32, "ImageList_AddIcon");
+	BOOL (WINAPI *remove)(HIMAGELIST, INT) =
+		builtin_export(&builtin_comctl32, "ImageList_Remove");
 
 	for (int i = 0; i < sys_count; i++)
 		if (sys_entry[i].index == index &&
@@ -547,8 +558,14 @@ static int sys_add(const char *file, int index)
 	}
 	char *f = strdup(file);
 	HICON icon = new_icon();
-	if (!f || add(sys_large, icon) != sys_count ||
-	    add(sys_small, icon) != sys_count) {
+	/* Both lists get the entry or neither does, so they stay in step. */
+	int large = f ? add(sys_large, icon) : -1;
+	int small = large == sys_count ? add(sys_small, icon) : -1;
+	if (small != sys_count) {
+		if (small >= 0)
+			remove(sys_small, small);
+		if (large >= 0)
+			remove(sys_large, large);
 		free(f);
 		return -1;
 	}
@@ -565,10 +582,19 @@ static int sys_init(void)
 
 	if (sys_large)
 		return 0;
-	sys_large = create(32, 32, ILC_COLOR32 | ILC_MASK, 16, 16);
-	sys_small = create(16, 16, ILC_COLOR32 | ILC_MASK, 16, 16);
-	if (!sys_large || !sys_small)
+	BOOL (WINAPI *destroy)(HIMAGELIST) =
+		builtin_export(&builtin_comctl32, "ImageList_Destroy");
+	/* Made as a pair: half of one is undone, to be tried again. */
+	HIMAGELIST large = create(32, 32, ILC_COLOR32 | ILC_MASK, 16, 16);
+	HIMAGELIST small = large ? create(16, 16, ILC_COLOR32 | ILC_MASK,
+					  16, 16) : NULL;
+	if (!small) {
+		if (large)
+			destroy(large);
 		return -1;
+	}
+	sys_large = large;
+	sys_small = small;
 	char *s = shell32_path();
 	for (int i = 0; s && i < 5; i++)
 		sys_add(s, i);

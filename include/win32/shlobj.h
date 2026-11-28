@@ -9,6 +9,7 @@
 #include "objbase.h"
 #include "types.h"
 #include "winbase.h"
+#include "winuser.h"	/* MSG */
 
 #pragma pack(push, 1)
 typedef struct _SHITEMID {

@@ -1495,6 +1495,24 @@ static void test_dialogs(void)
 		SendMessageA(edit, EM_REPLACESEL, 0, (LPARAM)"12345");
 		CHECK(GetDlgItemTextA(h, 100, buf, sizeof(buf)) &&
 		      !strcmp(buf, "x12"));
+		/* A selection past 16 bits: -1, the full ends by pointer. */
+		{
+			char *big = malloc(70001);
+			CHECK(big != NULL);
+			if (big) {
+				memset(big, 'z', 70000);
+				big[70000] = 0;
+				SendMessageW(edit, EM_LIMITTEXT, 0, 0);
+				CHECK(SetDlgItemTextA(h, 100, big));
+				SendMessageW(edit, EM_SETSEL, 0, -1);
+				a = b = 9;
+				CHECK_EQ(SendMessageW(edit, EM_GETSEL,
+						      (WPARAM)&a, (LPARAM)&b),
+					 -1);
+				CHECK(a == 0 && b == 70000);
+				free(big);
+			}
+		}
 		CHECK(SetDlgItemTextA(h, 100, "hello"));
 		CHECK_EQ(SendMessageW(edit, EM_GETMODIFY, 0, 0), FALSE);
 
@@ -1512,6 +1530,11 @@ static void test_dialogs(void)
 		      GetDlgItem(h, 103));
 		CHECK(GetNextDlgGroupItem(h, GetDlgItem(h, 103), FALSE) ==
 		      GetDlgItem(h, 102));
+		/* Tab into the group lands on its checked button, though
+		 * only the first has WS_TABSTOP. */
+		CHECK(GetNextDlgTabItem(h, check, FALSE) == GetDlgItem(h, 103));
+		CHECK(CheckRadioButton(h, 102, 103, 102));
+		CHECK(GetNextDlgTabItem(h, check, FALSE) == GetDlgItem(h, 102));
 
 		/* A sorted list box, from ANSI and Unicode senders. */
 		SendMessageA(list, LB_ADDSTRING, 0, (LPARAM)"pear");
@@ -1526,6 +1549,13 @@ static void test_dialogs(void)
 		CHECK_EQ(SendMessageA(list, LB_FINDSTRINGEXACT, (WPARAM)-1,
 				      (LPARAM)"pea"), LB_ERR);
 		CHECK_EQ(SendMessageW(list, LB_SETCURSEL, 0, 0), 0);
+		/* -1 sets every item's data. */
+		CHECK_EQ(SendMessageW(list, LB_SETITEMDATA, (WPARAM)-1, 5),
+			 TRUE);
+		CHECK(SendMessageW(list, LB_GETITEMDATA, 1, 0) == 5 &&
+		      SendMessageW(list, LB_GETITEMDATA, 2, 0) == 5);
+		CHECK_EQ(SendMessageW(list, LB_SETITEMDATA, (WPARAM)-2, 5),
+			 LB_ERR);
 		SendMessageW(list, LB_SETITEMDATA, 0, 77);
 		CHECK_EQ(SendMessageW(list, LB_GETITEMDATA, 0, 0), 77);
 		dlog[0] = 0;

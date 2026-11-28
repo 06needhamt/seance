@@ -240,7 +240,15 @@ static HGLOBAL dup_global(HGLOBAL h)
 	return c;
 }
 
-/* The paths in an HDROP, as UTF-8; their count, or -1. */
+static void paths_free(char **p, int n)
+{
+	for (int i = 0; i < n; i++)
+		free(p[i]);
+	free(p);
+}
+
+/* The paths in an HDROP, as UTF-8; their count, or -1 (also for a list
+ * cut off before its closing empty string). */
 static int hdrop_paths(HGLOBAL h, char ***out)
 {
 	DROPFILES *df = global_lock(h);
@@ -256,6 +264,7 @@ static int hdrop_paths(HGLOBAL h, char ***out)
 	const BYTE *p = (const BYTE *)df + df->pFiles;
 	const BYTE *end = (const BYTE *)df + size;
 	char **list = NULL;
+	int bad = 0;	/* the list ran out before its empty string */
 	for (;;) {
 		char *s = NULL;
 		if (df->fWide) {
@@ -263,7 +272,11 @@ static int hdrop_paths(HGLOBAL h, char ***out)
 			size_t k = 0;
 			while ((const BYTE *)(w + k + 1) <= end && w[k])
 				k++;
-			if ((const BYTE *)(w + k + 1) > end || !k)
+			if ((const BYTE *)(w + k + 1) > end) {
+				bad = 1;
+				break;
+			}
+			if (!k)
 				break;
 			WCHAR *copy = malloc((k + 1) * sizeof(WCHAR));
 			if (copy) {
@@ -278,7 +291,11 @@ static int hdrop_paths(HGLOBAL h, char ***out)
 			size_t k = 0;
 			while ((const BYTE *)a + k < end && a[k])
 				k++;
-			if ((const BYTE *)a + k >= end || !k)
+			if ((const BYTE *)a + k >= end) {
+				bad = 1;
+				break;
+			}
+			if (!k)
 				break;
 			char *copy = strndup(a, k);
 			s = copy ? acp_to_utf8(copy) : NULL;
@@ -298,15 +315,12 @@ static int hdrop_paths(HGLOBAL h, char ***out)
 		list[n++] = s;
 	}
 	global_unlock(h);
+	if (bad) {
+		paths_free(list, n);
+		return -1;
+	}
 	*out = list;
 	return n;
-}
-
-static void paths_free(char **p, int n)
-{
-	for (int i = 0; i < n; i++)
-		free(p[i]);
-	free(p);
 }
 
 /* An HGLOBAL format of a data object, or NULL. */

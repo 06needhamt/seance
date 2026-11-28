@@ -479,6 +479,7 @@ static void test_file_info(void)
 			 SHGFI_ICON;
 
 	memset(&fi, 0xcc, sizeof(fi));
+	fi.hIcon = NULL;	/* so an unwritten handle shows */
 	CHECK(SHGetFileInfoA("C:\\src", 0, &fi, sizeof(fi), all));
 	CHECK(fi.dwAttributes & SFGAO_FOLDER);
 	CHECK(fi.dwAttributes & SFGAO_FILESYSTEM);
@@ -565,6 +566,12 @@ static void test_icons(void)
 		BYTE hdr[6 + 32] = { 0, 0, 1, 0, 2, 0 };
 		fwrite(hdr, sizeof(hdr), 1, f);
 		fclose(f);
+		f = fopen(on_disk("a,b.ico"), "wb");	/* a comma in its name */
+		CHECK(f != NULL);
+		if (f) {
+			fwrite(hdr, sizeof(hdr), 1, f);
+			fclose(f);
+		}
 	}
 	CHECK_EQ((UINT_PTR)ExtractIconA(NULL, "C:\\two.ico", (UINT)-1), 2);
 	CHECK(ExtractIconA(NULL, "C:\\two.ico", 1) != NULL);
@@ -615,6 +622,17 @@ static void test_icons(void)
 		CHECK(ExtractAssociatedIconA(NULL, path, &idx) != NULL);
 		CHECK_STR(path, "C:\\two.ico");
 		CHECK_EQ(idx, 1);
+		/* A quoted name may hold a comma; the index may be left out. */
+		const char *q = "\"C:\\a,b.ico\"";
+		CHECK_EQ(set_value(root, "txtfile\\DefaultIcon", REG_SZ, q,
+				   (DWORD)strlen(q)), 0);
+		snprintf(path, sizeof(path), "C:\\readme.txt");
+		idx = 7;
+		ExtractAssociatedIconA(NULL, path, &idx);
+		CHECK_STR(path, "C:\\a,b.ico");
+		CHECK_EQ(idx, 0);
+		CHECK_EQ(set_value(root, "txtfile\\DefaultIcon", REG_SZ,
+				   "C:\\two.ico,1", 12), 0);
 
 		SHFILEINFOA fi;
 		memset(&fi, 0, sizeof(fi));
@@ -1397,8 +1415,14 @@ static void test_shell_link_data(void)
 			     (void **)&la) == S_OK && la);
 		if (!la)
 			break;
-		la->lpVtbl->QueryInterface(la, &IID_IShellLinkDataList,
-					   (void **)&dl);
+		dl = NULL;
+		CHECK(la->lpVtbl->QueryInterface(la, &IID_IShellLinkDataList,
+						 (void **)&dl) == S_OK && dl);
+		if (!dl) {
+			la->lpVtbl->Release(la);
+			la = NULL;
+			break;
+		}
 		if (!pass) {
 			la->lpVtbl->QueryInterface(la, &IID_IPersistFile,
 						   (void **)&pf);
@@ -1514,7 +1538,10 @@ static void hdrop_text(IDataObject *d, char *out, size_t n)
 	UINT k = DragQueryFileA(m.hGlobal, 0xffffffff, NULL, 0);
 	for (UINT i = 0; i < k; i++) {
 		char f[MAX_PATH];
-		DragQueryFileA(m.hGlobal, i, f, sizeof(f));
+		if (!DragQueryFileA(m.hGlobal, i, f, sizeof(f))) {
+			CHECK(!"DragQueryFileA wrote no path");
+			break;
+		}
 		size_t at = strlen(out);
 		snprintf(out + at, n - at, "%s%s", i ? "|" : "", f);
 	}
@@ -1628,6 +1655,7 @@ static void view_rename_and_properties(IShellView *sv, HWND list)
 	/* Escape leaves the name alone. */
 	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
 	edit = (HWND)send(list, LVM_GETEDITCONTROL, 0, 0);
+	CHECK(edit != NULL);
 	if (edit) {
 		send(edit, WM_SETTEXT, 0, (LPARAM)u"x.txt");
 		send(edit, WM_KEYDOWN, VK_ESCAPE, 0);
@@ -1637,12 +1665,22 @@ static void view_rename_and_properties(IShellView *sv, HWND list)
 	/* A bad name is refused and the label stays. */
 	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
 	edit = (HWND)send(list, LVM_GETEDITCONTROL, 0, 0);
+	CHECK(edit != NULL);
 	if (edit) {
 		send(edit, WM_SETTEXT, 0, (LPARAM)u"a?b");
 		send(edit, WM_KEYDOWN, VK_RETURN, 0);
 		pump_all(u32);
 	}
 	CHECK(exists("ui/d.txt"));
+	{
+		WCHAR w[64] = { 0 };
+		LVITEMW li;
+		memset(&li, 0, sizeof(li));
+		li.pszText = w;
+		li.cchTextMax = 64;
+		send(list, LVM_GETITEMTEXTW, row, (LPARAM)&li);
+		CHECK(!memcmp(w, u"d.txt", 12));	/* not a?b */
+	}
 
 	/* Properties: a modeless sheet with a General page. */
 	ci.lpVerb = "properties";
@@ -1814,9 +1852,23 @@ static void test_shell_ui(void)
 			CHECK(SHGetPathFromIDListA((LPCITEMIDLIST)((BYTE *)c +
 					c->aoffset[0]), got_path));
 			CHECK_STR(got_path, "C:\\ui");
-			CHECK(SHGetPathFromIDListA((LPCITEMIDLIST)((BYTE *)c +
-					c->aoffset[2]), got_path));
+			/* A child is relative to the parent at aoffset[0]:
+			 * one item, which the parent completes. */
+			FN(LPITEMIDLIST, ILCombine, LPCITEMIDLIST,
+			   LPCITEMIDLIST);
+			FN(LPITEMIDLIST, ILGetNext, LPCITEMIDLIST);
+			FN(void, ILFree, LPITEMIDLIST);
+			LPCITEMIDLIST child = (LPCITEMIDLIST)((BYTE *)c +
+							      c->aoffset[2]);
+			LPITEMIDLIST nx = child->mkid.cb ? ILGetNext(child) :
+					  NULL;
+			CHECK(child->mkid.cb && nx && !nx->mkid.cb);
+			LPITEMIDLIST full = ILCombine(
+				(LPCITEMIDLIST)((BYTE *)c + c->aoffset[0]),
+				child);
+			CHECK(full && SHGetPathFromIDListA(full, got_path));
 			CHECK_STR(got_path, "C:\\ui\\b.txt");
+			ILFree(full);
 			gunlock(m.hGlobal);
 		}
 		void (WINAPI *release)(STGMEDIUM *) =
@@ -1928,9 +1980,16 @@ static void test_shell_ui(void)
 		ci.lpVerb = "open";
 		WCHAR *del = w16("delete");
 		ci.lpVerbW = del;
+		FN(HRESULT, SHQueryRecycleBinA, LPCSTR, LPSHQUERYRBINFO);
+		SHQUERYRBINFO before = { sizeof(before), -1, -1 };
+		SHQUERYRBINFO after = { sizeof(after), -1, -1 };
+		CHECK(SHQueryRecycleBinA("C:\\", &before) == S_OK);
 		CHECK(cm->lpVtbl->InvokeCommand(cm, (LPCMINVOKECOMMANDINFO)&ci) ==
 		      S_OK);
 		CHECK(!exists("ui/gone.txt"));
+		/* Shift deletes for good: the Recycle Bin holds no more. */
+		CHECK(SHQueryRecycleBinA("C:\\", &after) == S_OK);
+		CHECK(after.i64NumItems == before.i64NumItems);
 		free(del);
 		cm->lpVtbl->Release(cm);
 	}
