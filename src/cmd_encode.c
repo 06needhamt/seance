@@ -402,12 +402,15 @@ static int turn_over(const struct feed *f, const void *bits, size_t len,
 {
 	size_t n = f->to ? image_frame_size(f->to) : len;
 
-	if (n > *cap) {
-		BYTE *b = realloc(*buf, n ? n : 1);
+	if (n > *cap || !*buf) {
+		/* Padded like every other frame the codec is given. */
+		LONG w = f->fmt.bih.biWidth, h = f->fmt.bih.biHeight;
+		BYTE *b = frame_alloc(n, w, h < 0 ? -h : h);
 		if (!b) {
 			fprintf(stderr, "seance: out of memory\n");
 			return -1;
 		}
+		free(*buf);
 		*buf = b;
 		*cap = n;
 	}
