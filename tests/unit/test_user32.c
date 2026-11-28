@@ -1610,7 +1610,8 @@ static void test_dialogs(void)
 	dlog[0] = 0;
 	CHECK_EQ(DialogBoxIndirectParamW(NULL, t.b, dlg_owner, dlg_proc, 9),
 		 5);
-	CHECK(!strcmp(dlog, "init,cmd100/256"));
+	/* Ended in WM_INITDIALOG: the focus is not set, so no EN_SETFOCUS. */
+	CHECK(!strcmp(dlog, "init"));
 	dlg_end_in_init = 0;
 	/* $VFW_DIALOG=ok presses the default button. */
 	setenv("VFW_DIALOG", "ok", 1);
@@ -1630,6 +1631,7 @@ static void test_dialogs(void)
 
 int main(void)
 {
+	unsetenv("VFW_DIALOG");	/* the modal fallback is tested both ways */
 	CHECK_EQ(lowmem_reserve(), 0);
 	CHECK_EQ(runtime_enter(), 0);
 	u32 = mod_load("user32.dll", NULL);

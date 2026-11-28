@@ -583,6 +583,7 @@ typedef struct tagMENUITEMINFOW {
 #define WS_THICKFRAME            0x00040000L
 #define WS_GROUP                 0x00020000L
 #define WS_EX_NOPARENTNOTIFY     0x00000004L
+#define WS_EX_CONTROLPARENT      0x00010000L
 #define GW_HWNDFIRST             0
 #define GW_HWNDLAST              1
 #define GW_HWNDNEXT              2

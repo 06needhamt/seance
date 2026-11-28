@@ -71,6 +71,7 @@ struct listview {
 	HFONT font;
 	HWND edit;		/* a label being edited, and its item */
 	int edit_item;
+	struct lv_item *edit_rec;	/* which item, as rows move */
 };
 
 static const WCHAR header_class[] = u"SysHeader32";
@@ -992,6 +993,25 @@ static LRESULT label_notify(HWND h, struct listview *s, int i, BOOL end,
 	return r;
 }
 
+/* Where rec is now (the parent's notification may move it), or -1 once
+ * it is gone; an owner-data list has no records and keeps the row. */
+static int row_of(struct listview *s, struct lv_item *rec, int was)
+{
+	if (!rec)
+		return was < s->n ? was : -1;
+	for (int k = 0; k < s->n; k++)
+		if (s->item[k] == rec)
+			return k;
+	return -1;
+}
+
+/* The edited item's row now (rows move as others come and go). */
+static int edit_row(HWND h, struct listview *s)
+{
+	return ownerdata(h) || !s->edit_rec ? s->edit_item :
+	       row_of(s, s->edit_rec, s->edit_item);
+}
+
 /*
  * Ends the edit: the parent is told the new text (or that it was
  * cancelled) and keeps it by answering TRUE. From the edit's own
@@ -1005,12 +1025,16 @@ static void end_edit(HWND h, struct listview *s, BOOL save, BOOL from_edit)
 	int (WINAPI *get_len)(HWND) = USER32(GetWindowTextLengthW);
 	int (WINAPI *get_text)(HWND, LPWSTR, int) = USER32(GetWindowTextW);
 	HWND e = s->edit;
-	int i = s->edit_item;
+	int i = edit_row(h, s);
+	struct lv_item *rec = s->edit_rec;
 
 	if (!e)
 		return;
 	s->edit = NULL;
+	s->edit_rec = NULL;
 	WCHAR *text = NULL;
+	if (save && i < 0)
+		save = FALSE;	/* its item is gone */
 	if (save) {
 		int n = get_len(e);
 		text = malloc((n + 1) * sizeof(WCHAR));
@@ -1022,8 +1046,9 @@ static void end_edit(HWND h, struct listview *s, BOOL save, BOOL from_edit)
 	comctl_show(e, SW_HIDE);
 	if (get_focus() == e)
 		set_focus(h);
-	if (label_notify(h, s, i, TRUE, text) && text && comctl_alive(h, s) &&
-	    i >= 0 && i < count(h, s) && !ownerdata(h)) {
+	if (i >= 0 && label_notify(h, s, i, TRUE, text) && text &&
+	    comctl_alive(h, s) && !ownerdata(h) &&
+	    (i = row_of(s, rec, i)) >= 0) {
 		LVITEMW q;
 		memset(&q, 0, sizeof(q));
 		q.mask = LVIF_TEXT;
@@ -1074,7 +1099,7 @@ static HWND begin_edit(HWND h, struct listview *s, int i)
 
 	if (s->edit)
 		end_edit(h, s, TRUE, FALSE);
-	if (i < 0 || i >= count(h, s) || !comctl_alive(h, s))
+	if (!comctl_alive(h, s) || i < 0 || i >= count(h, s))
 		return NULL;
 	WCHAR *text = label_of(h, s, i);
 	if (!text)
@@ -1101,6 +1126,7 @@ static HWND begin_edit(HWND h, struct listview *s, int i)
 	comctl_set_subclass(e, edit_sub, EDIT_ID, (DWORD_PTR)h);
 	s->edit = e;
 	s->edit_item = i;
+	s->edit_rec = ownerdata(h) ? NULL : s->item[i];
 	set_focus(e);
 	return s->edit;
 }
@@ -1213,9 +1239,15 @@ LRESULT STUB_WINAPI comctl_listview_proc(HWND h, UINT msg, WPARAM wp,
 	case LVM_INSERTITEMW:
 		return item_insert(h, s, (const LVITEMW *)lp, wide);
 	case LVM_DELETEITEM:
-		return item_delete(h, s, (int)wp, TRUE);
+		/* An item going away takes its edit with it, unsaved. */
+		if (s->edit && edit_row(h, s) == (int)wp)
+			end_edit(h, s, FALSE, FALSE);
+		return comctl_alive(h, s) ? item_delete(h, s, (int)wp, TRUE) :
+		       FALSE;
 	case LVM_DELETEALLITEMS:
-		return delete_all(h, s);
+		if (s->edit)
+			end_edit(h, s, FALSE, FALSE);
+		return comctl_alive(h, s) ? delete_all(h, s) : FALSE;
 	case LVM_GETITEMA:
 		wide = 0;
 		/* fall through */

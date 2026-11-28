@@ -351,7 +351,7 @@ out:
 }
 
 /* The system classes: the dialog class and the standard controls. */
-static void register_system_classes(void)
+static void register_system_classes_once(void)
 {
 	static const struct {
 		const char *name;
@@ -369,10 +369,6 @@ static void register_system_classes(void)
 		{ "#32769", user_DefWindowProcW, 0 },
 		{ "Message", user_DefWindowProcW, 0 },
 	};
-	static int done;
-
-	if (__atomic_exchange_n(&done, 1, __ATOMIC_SEQ_CST))
-		return;
 	for (size_t i = 0; i < sizeof(classes_) / sizeof(classes_[0]); i++) {
 		WCHAR w[16];
 		WNDCLASSEXW wc;
@@ -388,6 +384,13 @@ static void register_system_classes(void)
 		wc.cbWndExtra = classes_[i].extra;
 		register_class(&wc, 1);
 	}
+}
+
+/* Every caller returns only once all of them are registered. */
+static void register_system_classes(void)
+{
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, register_system_classes_once);
 }
 
 static void class_from_a(const WNDCLASSEXA *a, WNDCLASSEXW *w, WCHAR **f1,
@@ -776,11 +779,11 @@ static LRESULT call_proc(WNDPROC proc, int proc_unicode, HWND hwnd, UINT msg,
 	}
 	case LB_GETTEXT:
 	case LB_GETTEXTLEN:
-		if (item_data(hwnd, msg))
-			return proc(hwnd, msg, wp, lp);
-		/* fall through */
 	case CB_GETLBTEXT:
 	case CB_GETLBTEXTLEN: {
+		/* Owner-drawn items without strings are their data. */
+		if (item_data(hwnd, msg))
+			return proc(hwnd, msg, wp, lp);
 		/* A list item's text, in the procedure's charset, then in
 		 * the sender's, with the length in the sender's units. A
 		 * built-in control hands over one snapshot of the text
@@ -1956,6 +1959,8 @@ WINFN(HWND) user_GetWindow(HWND hwnd, UINT command)
 			    (wins[i]->style & WS_VISIBLE) &&
 			    !(wins[i]->style & WS_DISABLED))
 				r = wins[i]->handle;
+		if (!r)
+			r = hwnd;	/* none: the window itself */
 		break;
 	default:
 		win_set_error(ERROR_INVALID_PARAMETER);
@@ -1972,7 +1977,8 @@ static struct window *hit(HWND parent, POINT pt)
 	for (size_t i = 0; i < nwins; i++) {
 		struct window *w = wins[i];
 		if (w->parent != parent || w->handle == DESKTOP_HANDLE ||
-		    (w->flags & MESSAGE_ONLY) || !(w->style & WS_VISIBLE))
+		    (w->flags & MESSAGE_ONLY) || !(w->style & WS_VISIBLE) ||
+		    (w->style & WS_DISABLED))
 			continue;
 		POINT o = origin(w);
 		if (pt.x < o.x || pt.y < o.y ||
@@ -2064,6 +2070,19 @@ WINFN(HWND) user_SetFocus(HWND hwnd)
 	if (hwnd && !user_is_window(hwnd)) {
 		win_set_error(ERROR_INVALID_WINDOW_HANDLE);
 		return NULL;
+	}
+	/* Focus is per thread: another thread's window, or a disabled
+	 * one, can't take this thread's. */
+	if (hwnd) {
+		enter();
+		struct window *w = get(hwnd);
+		int other = w && w->tid != thread_current_id();
+		int disabled = w && (w->style & WS_DISABLED);
+		leave();
+		if (other || disabled) {
+			win_set_error(ERROR_INVALID_PARAMETER);
+			return NULL;
+		}
 	}
 	if (hwnd == old)
 		return old;

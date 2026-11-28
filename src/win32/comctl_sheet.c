@@ -133,6 +133,9 @@ struct sheet {
 	int ended;
 	int restart;		/* ID_PSRESTARTWINDOWS or ID_PSREBOOTSYSTEM */
 	int x, y;		/* where pages go, in pixels */
+	int creating;		/* a modeless one inside CreateDialog */
+	int making;		/* the page whose dialog is being made, or -1 */
+	int dead;		/* destroyed then: PropertySheet frees it */
 };
 
 static struct {
@@ -286,8 +289,12 @@ static HWND page_window(struct sheet *s, int i)
 	const void *t = page_template(pg, &size);
 	if (!t)
 		return NULL;
+	/* A PSM_CHANGED from its WM_INITDIALOG comes before h is known. */
+	int was = s->making;
+	s->making = i;
 	HWND h = user_dialog_child(p->hInstance, t, size, s->hwnd,
 				   p->pfnDlgProc, (LPARAM)p, pg->wide);
+	s->making = was;
 	if (!h)
 		return NULL;
 	su.ShowWindow(h, SW_HIDE);
@@ -326,21 +333,50 @@ static void wiz_buttons(struct sheet *s, DWORD f)
 		      SW_HIDE);
 	su.EnableWindow(su.GetDlgItem(s->hwnd, ID_WIZFINISH),
 			(f & PSWIZB_FINISH) != 0);
+	/* Enter presses whichever of Finish and Next is there. */
+	su.SendMessageW(s->hwnd, DM_SETDEFID,
+			f & (PSWIZB_FINISH | PSWIZB_DISABLEDFINISH) ?
+			ID_WIZFINISH : ID_WIZNEXT, 0);
 }
 
-/* Shows page i, if the one shown lets go and i takes it: whether it did. */
-static BOOL set_page(struct sheet *s, int i)
+/* The page made from a resource id, or -1. */
+static int page_by_id(struct sheet *s, LRESULT id)
+{
+	for (int i = 0; i < s->n; i++) {
+		const PROPSHEETPAGEW *p = &s->page[i]->page.w;
+		if (!(p->dwFlags & PSP_DLGINDIRECT) &&
+		    (ULONG_PTR)p->pszTemplate == (ULONG_PTR)id)
+			return i;
+	}
+	return -1;
+}
+
+/*
+ * Makes page i current. The current page is asked to let go (PSN_KILLACTIVE)
+ * unless that was already done; the new one is told PSN_SETACTIVE, whose
+ * answer can move on, in the direction of travel (-1), or to another page by
+ * its resource id, a bounded number of times.
+ */
+static BOOL activate(struct sheet *s, int i, int step, int kill)
 {
 	if (i < 0 || i >= s->n)
 		return FALSE;
 	if (i == s->cur)
 		return TRUE;
-	if (s->cur >= 0 && page_notify(s, s->cur, PSN_KILLACTIVE, 0))
+	if (kill && s->cur >= 0 &&
+	    page_notify(s, s->cur, PSN_KILLACTIVE, 0))
 		return FALSE;
-	if (!page_window(s, i))
-		return FALSE;
-	if (page_notify(s, i, PSN_SETACTIVE, 0) == -1)
-		return FALSE;
+	for (int tries = 0;; tries++) {
+		if (i < 0 || i >= s->n || tries > s->n || !page_window(s, i))
+			return FALSE;
+		LRESULT r = page_notify(s, i, PSN_SETACTIVE, 0);
+		if (r == 0)
+			break;
+		int to = r == -1 ? (step ? i + step : -1) : page_by_id(s, r);
+		if (to == s->cur && s->cur >= 0)
+			return FALSE;	/* back where it started */
+		i = to;
+	}
 	if (s->cur >= 0 && s->page_hwnd[s->cur])
 		su.ShowWindow(s->page_hwnd[s->cur], SW_HIDE);
 	s->cur = i;
@@ -348,6 +384,11 @@ static BOOL set_page(struct sheet *s, int i)
 	if (s->tab)
 		su.SendMessageW(s->tab, TCM_SETCURSEL, i, 0);
 	return TRUE;
+}
+
+static BOOL set_page(struct sheet *s, int i)
+{
+	return activate(s, i, s->cur < 0 || i > s->cur ? 1 : -1, 1);
 }
 
 static int any_changed(const struct sheet *s)
@@ -367,7 +408,7 @@ static BOOL apply(struct sheet *s, BOOL closing)
 		LRESULT r = page_notify(s, i, PSN_APPLY, closing);
 		if (r == PSNRET_INVALID || r == PSNRET_INVALID_NOCHANGEPAGE) {
 			if (r == PSNRET_INVALID)
-				set_page(s, i);
+				activate(s, i, 0, 0);	/* it let go already */
 			return FALSE;
 		}
 	}
@@ -410,13 +451,7 @@ static int wiz_target(struct sheet *s, LRESULT r, int step)
 		return -1;
 	if (r == 0)
 		return s->cur + step;
-	for (int i = 0; i < s->n; i++) {
-		const PROPSHEETPAGEW *p = &s->page[i]->page.w;
-		if (!(p->dwFlags & PSP_DLGINDIRECT) &&
-		    (ULONG_PTR)p->pszTemplate == (ULONG_PTR)r)
-			return i;
-	}
-	return -1;
+	return page_by_id(s, r);
 }
 
 static BOOL add_page(struct sheet *s, int at, HPROPSHEETPAGE pg)
@@ -540,8 +575,10 @@ static INT_PTR STUB_WINAPI sheet_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			wiz_buttons(s, PSWIZB_BACK | PSWIZB_NEXT);
 		if (s->callback)
 			s->callback(h, PSCB_INITIALIZED, 0);
+		if (s->dead)
+			return FALSE;	/* the callback destroyed it */
 		if (!set_page(s, s->start))
-			for (i = 0; i < s->n; i++)
+			for (i = 0; i < s->n && !s->dead; i++)
 				if (i != s->start && set_page(s, i))
 					break;
 		return TRUE;
@@ -550,7 +587,10 @@ static INT_PTR STUB_WINAPI sheet_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		for (i = 0; i < s->n; i++)
 			ps_DestroyPropertySheetPage(s->page[i]);
 		su.SetWindowLongPtrW(h, DWLP_USER, 0);
-		if (s->modeless) {
+		if (s->modeless && s->creating) {
+			s->n = 0;	/* PropertySheet frees the rest */
+			s->dead = 1;
+		} else if (s->modeless) {
 			free(s->page);
 			free(s->page_hwnd);
 			free(s->changed);
@@ -582,7 +622,7 @@ static INT_PTR STUB_WINAPI sheet_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 				 back ? PSN_WIZBACK : PSN_WIZNEXT, 0),
 				 back ? -1 : 1);
 			if (to >= 0)
-				set_page(s, to);
+				activate(s, to, back ? -1 : 1, 0);
 			return TRUE;
 		}
 		case ID_WIZFINISH:
@@ -620,13 +660,19 @@ static INT_PTR STUB_WINAPI sheet_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		remove_page(s, index_of(s, wp, lp));
 		return result(h, 0);
 	case PSM_CHANGED:
-	case PSM_UNCHANGED:
+	case PSM_UNCHANGED: {
+		int known = 0;
 		for (i = 0; i < s->n; i++)
-			if (s->page_hwnd[i] == (HWND)wp)
+			if (s->page_hwnd[i] == (HWND)wp) {
 				s->changed[i] = msg == PSM_CHANGED;
+				known = 1;
+			}
+		if (!known && s->making >= 0 && s->making < s->n)
+			s->changed[s->making] = msg == PSM_CHANGED;
 		su.EnableWindow(su.GetDlgItem(h, ID_APPLY_NOW),
 				any_changed(s));
 		return result(h, 0);
+	}
 	case PSM_APPLY:
 		return result(h, apply(s, FALSE));
 	case PSM_PRESSBUTTON: {
@@ -867,6 +913,7 @@ static INT_PTR property_sheet(const PROPSHEETHEADERW *h, int wide)
 	s->parent = h->hwndParent;
 	s->inst = h->hInstance;
 	s->cur = -1;
+	s->making = -1;
 	s->callback = h->dwFlags & PSH_USECALLBACK ? h->pfnCallback : NULL;
 	s->caption = res_wide(h->hInstance, h->pszCaption, wide);
 
@@ -919,19 +966,25 @@ static INT_PTR property_sheet(const PROPSHEETHEADERW *h, int wide)
 	s->x = s->wizard ? 0 : 11 * 2;
 	s->y = s->wizard ? 0 : 25 * 2;
 	if (s->modeless) {
+		s->creating = 1;
 		HWND w = su.CreateDialogIndirectParamW(s->inst, tmpl, s->parent,
 						       (DLGPROC)sheet_proc,
 						       (LPARAM)s);
 		free(tmpl);
-		if (!w)
-			free_sheet(s);
+		s->creating = 0;
+		if (!w || s->dead) {
+			free_sheet(s);	/* never made, or already destroyed */
+			return 0;
+		}
 		return (INT_PTR)w;	/* freed with the window */
 	}
 	INT_PTR r = su.DialogBoxIndirectParamW(s->inst, tmpl, s->parent,
 					       (DLGPROC)sheet_proc, (LPARAM)s);
 	free(tmpl);
-	if (r >= 0 && s->ended)
-		r = s->result;
+	/* Ended by the dialog's fallback, not by the sheet (an Apply that
+	 * was refused, a Cancel that was kept): nothing was accepted. */
+	if (r >= 0)
+		r = s->ended ? s->result : 0;
 	free_sheet(s);
 	return r;
 }

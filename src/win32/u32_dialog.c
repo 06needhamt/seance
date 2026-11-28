@@ -239,6 +239,7 @@ struct dlg {
 	int unicode;
 	int modal;
 	int gone;		/* a modal one's window was destroyed */
+	int creating;		/* dialog_create still holds the record */
 	int ended;
 	INT_PTR result;
 	UINT defid;
@@ -275,8 +276,9 @@ static void dlg_forget(HWND h)
 	if (dead->font)
 		u.DeleteObject(dead->font);
 	dead->font = NULL;
-	/* DialogBox reads a modal one's result after its window is gone. */
-	if (dead->modal)
+	/* DialogBox reads a modal one's result after its window is gone,
+	 * and dialog_create its record until it returns. */
+	if (dead->modal || dead->creating)
 		dead->gone = 1;
 	else
 		free(dead);
@@ -308,10 +310,48 @@ static BOOL tab_stop(HWND c)
 	return (st & WS_TABSTOP) && (st & WS_VISIBLE) && !(st & WS_DISABLED);
 }
 
+/* The controls Tab moves through: children, and those of a visible,
+ * enabled child with WS_EX_CONTROLPARENT (a property page) in its place. */
+static void add_controls(HWND parent, HWND **list, int *n, int *cap,
+			 int depth)
+{
+	int k;
+	HWND *c = depth < 8 ? children(parent, &k) : NULL;
+
+	for (int i = 0; c && i < k; i++) {
+		LONG ex = (LONG)u.GetWindowLongPtrW(c[i], GWL_EXSTYLE);
+		LONG st = (LONG)u.GetWindowLongPtrW(c[i], GWL_STYLE);
+		if ((ex & WS_EX_CONTROLPARENT) && (st & WS_VISIBLE) &&
+		    !(st & WS_DISABLED)) {
+			add_controls(c[i], list, n, cap, depth + 1);
+			continue;
+		}
+		if (*n == *cap) {
+			HWND *g = realloc(*list, (*cap *= 2) * sizeof(**list));
+			if (!g)
+				break;
+			*list = g;
+		}
+		(*list)[(*n)++] = c[i];
+	}
+	free(c);
+}
+
+static HWND *controls(HWND dlg, int *n)
+{
+	int cap = 16;
+	HWND *list = malloc(cap * sizeof(*list));
+
+	*n = 0;
+	if (list)
+		add_controls(dlg, &list, n, &cap, 0);
+	return list;
+}
+
 static HWND next_tab(HWND dlg, HWND ctl, BOOL previous)
 {
 	int n;
-	HWND *list = children(dlg, &n), found = NULL;
+	HWND *list = controls(dlg, &n), found = NULL;
 	int at = -1;
 
 	if (!list)
@@ -365,6 +405,11 @@ static LRESULT def_dlg(HWND h, UINT msg, WPARAM wp, LPARAM lp, int unicode)
 	if (proc) {
 		u.SetWindowLongPtrW(h, DWLP_MSGRESULT, 0);
 		INT_PTR r = proc(h, msg, wp, lp);
+		/* The record goes with the window, whatever the procedure
+		 * answered; and the procedure may have destroyed it. */
+		if (msg == WM_NCDESTROY)
+			dlg_forget(h);
+		d = dlg_find(h);
 		if (r || !u.IsWindow(h)) {
 			switch (msg) {
 			case WM_COMPAREITEM:
@@ -621,14 +666,14 @@ static const BYTE *parse_item(const struct tmpl *t, const BYTE *base,
 	    ROOM(p, end) < 2)
 		return NULL;
 	memcpy(&extra, p, 2);
-	if (extra) {
-		if (ROOM(p, end) < (size_t)extra)
-			return NULL;
+	/* DLGITEMTEMPLATE's count includes its size word; the extended
+	 * one's counts only the bytes after it. */
+	size_t whole = t->ex ? (size_t)extra + 2 : extra < 2 ? 2 : extra;
+	if (ROOM(p, end) < whole)
+		return NULL;
+	if (extra)
 		it->data = p;
-		p += extra;
-	} else {
-		p += 2;
-	}
+	p += whole;
 	return p;
 }
 
@@ -674,7 +719,11 @@ static HWND dialog_create(HINSTANCE inst, const void *data, size_t size,
 	d->proc = proc;
 	d->unicode = unicode;
 	d->modal = modal;
-	HWND h = u.CreateWindowExW(t.exstyle, t.cls ? t.cls : u"#32770",
+	d->creating = 1;
+	/* A dialog inside another (DS_CONTROL) is tabbed through. */
+	HWND h = u.CreateWindowExW(t.exstyle | (style & DS_CONTROL ?
+				   WS_EX_CONTROLPARENT : 0),
+				   t.cls ? t.cls : u"#32770",
 				   t.title, style, x, y, cx, cy, owner, NULL,
 				   inst, (void *)param);
 	if (!h) {
@@ -703,11 +752,13 @@ static HWND dialog_create(HINSTANCE inst, const void *data, size_t size,
 	const BYTE *p = t.items;
 	const BYTE *base = data;
 	HWND focus = NULL;
-	for (WORD i = 0; i < t.n && u.IsWindow(h); i++) {
+	for (WORD i = 0; i < t.n && !d->gone; i++) {
 		struct item it;
 		if (!(p = parse_item(&t, base, p, &it))) {
 			vfw_warn("dialog template: item %u is cut short", i);
-			break;
+			u.DestroyWindow(h);
+			win_set_error(ERROR_INVALID_DATA);
+			goto gone;
 		}
 		if (!it.cls) {
 			vfw_warn("dialog template: item %u has a class atom",
@@ -731,31 +782,40 @@ static HWND dialog_create(HINSTANCE inst, const void *data, size_t size,
 			u.DestroyWindow(h);
 			goto gone;
 		}
+		if (d->gone)
+			goto gone;	/* the control's creation destroyed it */
 		if (d->font)
 			sendw(c, WM_SETFONT, (WPARAM)d->font, FALSE);
-		LRESULT code = sendw(c, WM_GETDLGCODE, 0, 0);
+		LRESULT code = d->gone ? 0 : sendw(c, WM_GETDLGCODE, 0, 0);
+		if (d->gone)
+			goto gone;
 		if ((code & DLGC_DEFPUSHBUTTON) && !d->defid)
 			d->defid = (UINT)it.id;
 		if (!focus && tab_stop(c))
 			focus = c;
 	}
-	if (!u.IsWindow(h))
+	if (d->gone)
 		goto gone;
 	if (!d->defid)
 		d->defid = IDOK;
 
 	LRESULT r = sendw(h, WM_INITDIALOG, (WPARAM)focus, param);
-	if (!u.IsWindow(h))
+	if (d->gone)
 		goto gone;
-	if (r && focus)
+	/* An EndDialog from WM_INITDIALOG leaves the focus alone. */
+	if (r && focus && !d->ended)
 		next_ctl(h, focus);
+	if (d->gone)
+		goto gone;
 	if ((t.style & WS_VISIBLE) && !d->ended)
 		u.ShowWindow(h, SW_SHOWNORMAL);
+	if (d->gone)
+		goto gone;
+	d->creating = 0;
 	return h;
 gone:
-	/* Destroyed while being made: a modal one's record is still ours. */
-	if (modal)
-		free(d);
+	/* Destroyed while being made: the record is still ours. */
+	free(d);
 	return NULL;
 }
 

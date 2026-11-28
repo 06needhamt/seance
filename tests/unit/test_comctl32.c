@@ -1207,9 +1207,9 @@ static void test_sheet_pages(void)
 	CHECK_EQ(PropertySheetA(&psh), 1);
 	CHECK(!strcmp(plog, "init50,set0,kill0,apply1"));
 	/* A page that refuses its settings keeps the sheet open, until it
-	 * is closed as the user isn't there. */
+	 * is closed as the user isn't there, with nothing accepted. */
 	apply_answer = PSNRET_INVALID_NOCHANGEPAGE;
-	CHECK_EQ(PropertySheetA(&psh), 1);
+	CHECK_EQ(PropertySheetA(&psh), 0);
 	apply_answer = 0;
 	unsetenv("VFW_DIALOG");
 
