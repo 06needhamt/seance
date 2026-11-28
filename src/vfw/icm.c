@@ -237,6 +237,29 @@ LRESULT STUB_WINAPI ic_send(HIC hic, UINT msg, DWORD_PTR l1, DWORD_PTR l2)
 	return drv_send(drv, msg, (LPARAM)l1, (LPARAM)l2);
 }
 
+LRESULT ic_set_state(HIC hic, const void *state, size_t size)
+{
+	LRESULT r = ic_send(hic, ICM_SETSTATE, (DWORD_PTR)state, (DWORD_PTR)size);
+
+	if (r != 0 || !size)
+		return r;
+	LRESULT n = ic_send(hic, ICM_GETSTATE, 0, 0);
+	if (n <= 0 || (size_t)n != size)
+		return 0;
+	unsigned char *now = malloc(size);
+	if (!now)
+		return 0;
+	/* Not the state, so a codec that writes nothing doesn't match. */
+	for (size_t i = 0; i < size; i++)
+		now[i] = (unsigned char)~((const unsigned char *)state)[i];
+	/* The same codecs may answer this one with ICERR_OK too. */
+	LRESULT got = ic_send(hic, ICM_GETSTATE, (DWORD_PTR)now, (DWORD_PTR)size);
+	if ((got == n || got == ICERR_OK) && !memcmp(now, state, size))
+		r = (LRESULT)size;
+	free(now);
+	return r;
+}
+
 static LONG CALLBACK status_proc(LPARAM l, UINT message, LONG value)
 {
 	return 0;

@@ -30,6 +30,14 @@ LRESULT STUB_WINAPI ic_send(HIC hic, UINT msg, DWORD_PTR l1, DWORD_PTR l2);
  * checking it was set (ADV601.dll, on its first frame).
  */
 void ic_set_status_proc(HIC hic);
+/*
+ * ICSetState, checked: the bytes of state the codec took, or 0 (or an
+ * ICERR_*) if it refused them. ICM_SETSTATE should answer with the bytes
+ * used, 0 meaning none, but some codecs answer ICERR_OK (also 0) on success;
+ * a 0 counts as taken when ICM_GETSTATE (answering with the size or
+ * ICERR_OK) then gives back the same bytes.
+ */
+LRESULT ic_set_state(HIC hic, const void *state, size_t size);
 /* ICGetInfo: bytes written, or 0. Fills szDriver if the codec doesn't. */
 LRESULT STUB_WINAPI ic_get_info(HIC hic, ICINFO *info, DWORD cb);
 /* ICInfo: handler is an index (< 256) or a FOURCC. */

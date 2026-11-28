@@ -533,6 +533,18 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	VFW_ENV_TESTCODEC_OVERREAD=1 $emu "$harness" encode \
 		"$fixtures/testcodec.dll" "$work/big.y4m" -o "$work/x.avi" \
 		--codec-input I420 >/dev/null
+	# The same when its input is turned over for it (which takes a
+	# picture with something in it to notice).
+	{
+		printf 'YUV4MPEG2 W320 H240 F25:1 Ip A1:1 C420jpeg\n'
+		for i in 1 2; do
+			printf 'FRAME\n'
+			head -c 115200 /dev/urandom
+		done
+	} >"$work/bignoise.y4m"
+	VFW_ENV_TESTCODEC_OVERREAD=1 VFW_ENV_TESTCODEC_YUV_UPSIDE=2 $emu \
+		"$harness" encode "$fixtures/testcodec.dll" "$work/bignoise.y4m" \
+		-o "$work/x.avi" --codec-input I420 2>/dev/null
 	# One that reads its YUV input upside down (as RGB) gets it turned
 	# over, and the round trip comes back as it went in.
 	VFW_ENV_TESTCODEC_YUV_UPSIDE=2 $emu "$harness" encode \

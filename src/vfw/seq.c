@@ -212,8 +212,7 @@ BOOL ic_seq_start_ex(COMPVARS *pc, const BITMAPINFO *in, DWORD rate,
 
 	if ((pc->dwFlags & ICMF_COMPVARS_VALID) && pc->lpState && pc->cbState > 0) {
 		/* The bytes of state used; 0 or an ICERR_* if refused. */
-		r = ic_send(pc->hic, ICM_SETSTATE, (DWORD_PTR)pc->lpState,
-			    (DWORD_PTR)pc->cbState);
+		r = ic_set_state(pc->hic, pc->lpState, (size_t)pc->cbState);
 		if (r <= 0) {
 			vfw_set_error("the codec refused the state (ICM_SETSTATE: %s)",
 				      icerr_name(r, err));
