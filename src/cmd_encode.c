@@ -167,6 +167,7 @@ struct feed {
 	struct image_conv *from;	/* NULL when frames go as they are */
 	struct image_conv *to;
 	BYTE *tmp, *packed;
+	size_t packed_size;	/* with no conversion: the frame size */
 	/* What choose_input gave: bit i for standard format i, NATIVE. */
 	unsigned tried;
 };
@@ -186,6 +187,24 @@ static BYTE *frame_alloc(size_t size, LONG w, LONG h)
 	return calloc(1, (size > room ? size : room) + VFW_INPUT_PADDING);
 }
 
+/*
+ * Whether two formats lay pixels out alike: everything but the resolution
+ * and the image size, which a file's header may fill in differently.
+ */
+static int same_layout(const BITMAPINFOHEADER *a, const BITMAPINFOHEADER *b,
+		       size_t na, size_t nb)
+{
+	if (na != nb || na < sizeof(*a))
+		return 0;
+	BITMAPINFOHEADER x = *a, y = *b;
+	x.biXPelsPerMeter = y.biXPelsPerMeter = 0;
+	x.biYPelsPerMeter = y.biYPelsPerMeter = 0;
+	x.biSizeImage = y.biSizeImage = 0;
+	return !memcmp(&x, &y, sizeof(x)) &&
+	       !memcmp((const BYTE *)a + sizeof(*a), (const BYTE *)b + sizeof(*b),
+		       na - sizeof(*a));
+}
+
 static void feed_free(struct feed *f)
 {
 	image_conv_free(f->from);
@@ -194,6 +213,7 @@ static void feed_free(struct feed *f)
 	free(f->packed);
 	f->from = f->to = NULL;
 	f->tmp = f->packed = NULL;
+	f->packed_size = 0;
 }
 
 /*
@@ -507,10 +527,17 @@ static int choose_input(HIC hic, const struct source *src, const char *forced,
 		/*
 		 * A forced format that is the source's own needs no
 		 * conversion; going through I420 would lose chroma of 4:2:2
-		 * sources such as YUY2.
+		 * sources such as YUY2. Frames are still copied into a padded
+		 * buffer (see frame_alloc), as converted ones would be.
 		 */
-		if (forced && f->fmt_size == n && !memcmp(&t.bih, native, n))
+		if (forced && same_layout(&t.bih, native, f->fmt_size, n)) {
+			if (!(f->packed = frame_alloc(t.bih.biSizeImage, w, h))) {
+				vfw_set_error("out of memory");
+				return -1;
+			}
+			f->packed_size = t.bih.biSizeImage;
 			return 0;
+		}
 		if (!(f->from = image_conv_new(native, n)) ||
 		    !(f->to = image_conv_new(&t.bih, f->fmt_size)))
 			return -1;
@@ -544,8 +571,13 @@ static int choose_input(HIC hic, const struct source *src, const char *forced,
 /* A frame as the codec wants it. NULL with vfw_error(). */
 static void *convert(struct feed *f, const BYTE *frame, size_t len)
 {
-	if (!f->from)
-		return (void *)frame;
+	if (!f->from) {
+		if (!f->packed)
+			return (void *)frame;
+		/* A forced format that needed no conversion: padded. */
+		memcpy(f->packed, frame, len < f->packed_size ? len : f->packed_size);
+		return f->packed;
+	}
 	int r = image_pack_wants_i420(f->to) ?
 		image_to_i420(f->from, frame, len, f->tmp) :
 		image_to_bgr24(f->from, frame, len, f->tmp);
