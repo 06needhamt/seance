@@ -1522,13 +1522,20 @@ WINFN(HRESULT) ole_CoRevertToSelf(void)
 
 /* ---- drag and drop ---- */
 
+/*
+ * A registration. A drag in progress pins it, so the target is called
+ * with no lock held and outlives a RevokeDragDrop made meanwhile (from
+ * one of its own methods, say) until the drag lets go.
+ */
 struct drop_entry {
 	HWND hwnd;
-	IDropTarget *target;
+	IDropTarget *target;	/* the registration's reference */
+	int pins;
+	int revoked;
 };
 
 static pthread_mutex_t drop_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct drop_entry *drops;
+static struct drop_entry **drops;
 static size_t ndrops;
 
 static int is_window(HWND h)
@@ -1543,50 +1550,162 @@ WINFN(HRESULT) ole_RegisterDragDrop(HWND hwnd, IDropTarget *target)
 		return E_INVALIDARG;
 	if (!is_window(hwnd))
 		return DRAGDROP_E_INVALIDHWND;
-	pthread_mutex_lock(&drop_lock);
-	for (size_t i = 0; i < ndrops; i++)
-		if (drops[i].hwnd == hwnd) {
-			pthread_mutex_unlock(&drop_lock);
-			return DRAGDROP_E_ALREADYREGISTERED;
-		}
-	struct drop_entry *v = realloc(drops, (ndrops + 1) * sizeof(*v));
-	if (!v) {
-		pthread_mutex_unlock(&drop_lock);
+	struct drop_entry *e = calloc(1, sizeof(*e));
+	if (!e)
 		return E_OUTOFMEMORY;
-	}
-	drops = v;
-	drops[ndrops].hwnd = hwnd;
-	drops[ndrops].target = target;
-	ndrops++;
-	pthread_mutex_unlock(&drop_lock);
+	e->hwnd = hwnd;
+	e->target = target;
 	target->lpVtbl->AddRef(target);
-	return S_OK;
+	HRESULT hr = S_OK;
+	pthread_mutex_lock(&drop_lock);
+	for (size_t i = 0; i < ndrops && hr == S_OK; i++)
+		if (drops[i]->hwnd == hwnd)
+			hr = DRAGDROP_E_ALREADYREGISTERED;
+	if (hr == S_OK) {
+		struct drop_entry **v = realloc(drops,
+						(ndrops + 1) * sizeof(*v));
+		if (v) {
+			drops = v;
+			drops[ndrops++] = e;
+		} else {
+			hr = E_OUTOFMEMORY;
+		}
+	}
+	pthread_mutex_unlock(&drop_lock);
+	if (hr != S_OK) {
+		target->lpVtbl->Release(target);
+		free(e);
+	}
+	return hr;
+}
+
+/* Lets go of a pinned registration; the last one out of a revoked one
+ * drops its target. */
+static void unpin(struct drop_entry *e)
+{
+	if (!e)
+		return;
+	pthread_mutex_lock(&drop_lock);
+	int last = --e->pins == 0 && e->revoked;
+	pthread_mutex_unlock(&drop_lock);
+	if (last) {
+		e->target->lpVtbl->Release(e->target);
+		free(e);
+	}
 }
 
 WINFN(HRESULT) ole_RevokeDragDrop(HWND hwnd)
 {
-	IDropTarget *t = NULL;
+	struct drop_entry *e = NULL;
 
 	if (!is_window(hwnd))
 		return DRAGDROP_E_INVALIDHWND;
 	pthread_mutex_lock(&drop_lock);
 	for (size_t i = 0; i < ndrops; i++)
-		if (drops[i].hwnd == hwnd) {
-			t = drops[i].target;
+		if (drops[i]->hwnd == hwnd) {
+			e = drops[i];
 			drops[i] = drops[--ndrops];
+			e->revoked = 1;
 			break;
 		}
+	int now = e && !e->pins;
 	pthread_mutex_unlock(&drop_lock);
-	if (!t)
+	if (!e)
 		return DRAGDROP_E_NOTREGISTERED;
-	t->lpVtbl->Release(t);
+	if (now) {
+		e->target->lpVtbl->Release(e->target);
+		free(e);
+	}
 	return S_OK;
 }
 
+/* The registration for hwnd or the nearest parent (not an owner),
+ * pinned. */
+static struct drop_entry *target_at(HWND hwnd)
+{
+	HWND (WINAPI *parent)(HWND) = u32("GetParent");
+	LONG (WINAPI *style)(HWND, int) = u32("GetWindowLongW");
+	struct drop_entry *e = NULL;
+
+	for (int depth = 0; hwnd && !e && depth < 64; depth++) {
+		pthread_mutex_lock(&drop_lock);
+		for (size_t i = 0; i < ndrops && !e; i++)
+			if (drops[i]->hwnd == hwnd) {
+				e = drops[i];
+				e->pins++;
+			}
+		pthread_mutex_unlock(&drop_lock);
+		if (e)
+			break;
+		/* GetParent gives a popup's owner: stop at the top. */
+		if (!style || !(style(hwnd, GWL_STYLE) & WS_CHILD))
+			break;
+		hwnd = parent(hwnd);
+	}
+	return e;
+}
+
+/* The mouse buttons and modifier keys down, as MK_ flags: the thread's
+ * key state (SetKeyboardState) or the asynchronous one. */
+static DWORD key_state(void)
+{
+	SHORT (WINAPI *async)(int) = u32("GetAsyncKeyState");
+	SHORT (WINAPI *sync)(int) = u32("GetKeyState");
+	static const struct { int vk; DWORD mk; } map[] = {
+		{ 0x01, MK_LBUTTON }, { 0x02, MK_RBUTTON }, { 0x04, MK_MBUTTON },
+		{ 0x10, MK_SHIFT }, { 0x11, MK_CONTROL }, { 0x12, MK_ALT },
+	};
+	DWORD k = 0;
+
+	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+		if ((async && (async(map[i].vk) & 0x8000)) ||
+		    (sync && (sync(map[i].vk) & 0x8000)))
+			k |= map[i].mk;
+	return k;
+}
+
+/* The target under the cursor now: when it is another than *cur, the old
+ * one is left and the new one entered. */
+static void retarget(struct drop_entry **cur, IDataObject *data, DWORD keys,
+		     DWORD ok_effects, POINTL *at, DWORD *eff)
+{
+	BOOL (WINAPI *cursor)(POINT *) = u32("GetCursorPos");
+	HWND (WINAPI *from_point)(POINT) = u32("WindowFromPoint");
+	POINT pt = { 0, 0 };
+
+	if (cursor)
+		cursor(&pt);
+	at->x = pt.x;
+	at->y = pt.y;
+	struct drop_entry *e = from_point ? target_at(from_point(pt)) : NULL;
+	if (e == *cur) {
+		unpin(e);	/* already pinned once */
+		return;
+	}
+	if (*cur) {
+		(*cur)->target->lpVtbl->DragLeave((*cur)->target);
+		unpin(*cur);
+	}
+	*cur = e;
+	*eff = DROPEFFECT_NONE;
+	if (e) {
+		*eff = ok_effects;
+		if (FAILED(e->target->lpVtbl->DragEnter(e->target, data, keys,
+							 *at, eff)))
+			*eff = DROPEFFECT_NONE;
+		*eff &= ok_effects;
+	}
+}
+
 /*
- * No mouse button is ever down, so the source is told so at once; it
- * normally answers with a drop, but with no target under the cursor
- * nothing receives it, which Windows reports as cancelled.
+ * The drag starts over the window under the cursor, whose registered
+ * drop target (or a parent's) is entered. No mouse button is held, so
+ * the source is asked once whether to go on; when it answers with a
+ * drop, the target gets it (an effect it would take, out of those the
+ * source allows), and otherwise it is left. A source that keeps saying
+ * go on is asked again a bounded number of times, as nothing changes.
+ * The source's feedback may move the cursor: the target is found again
+ * before each DragOver and before the drop.
  */
 WINFN(HRESULT) ole_DoDragDrop(IDataObject *data, IDropSource *source,
 			      DWORD ok_effects, DWORD *effect)
@@ -1594,9 +1713,44 @@ WINFN(HRESULT) ole_DoDragDrop(IDataObject *data, IDropSource *source,
 	if (!data || !source || !effect)
 		return E_INVALIDARG;
 	*effect = DROPEFFECT_NONE;
-	source->lpVtbl->GiveFeedback(source, DROPEFFECT_NONE);
-	source->lpVtbl->QueryContinueDrag(source, FALSE, 0);
-	return DRAGDROP_S_CANCEL;
+	POINTL at = { 0, 0 };
+	struct drop_entry *t = NULL;
+	DWORD keys = key_state(), eff = DROPEFFECT_NONE;
+	retarget(&t, data, keys, ok_effects, &at, &eff);
+	source->lpVtbl->GiveFeedback(source, eff);
+	HRESULT hr = S_OK;
+	for (int i = 0; i < 16 && hr == S_OK; i++) {
+		hr = source->lpVtbl->QueryContinueDrag(source, FALSE, keys);
+		if (hr != S_OK)
+			break;
+		retarget(&t, data, keys, ok_effects, &at, &eff);
+		if (t) {
+			eff = ok_effects;
+			if (FAILED(t->target->lpVtbl->DragOver(t->target, keys,
+							       at, &eff)))
+				eff = DROPEFFECT_NONE;
+			eff &= ok_effects;
+		}
+		source->lpVtbl->GiveFeedback(source, eff);
+	}
+	HRESULT r = DRAGDROP_S_CANCEL;
+	if (hr == DRAGDROP_S_DROP)
+		retarget(&t, data, keys, ok_effects, &at, &eff);
+	if (t && hr == DRAGDROP_S_DROP && eff != DROPEFFECT_NONE) {
+		eff = ok_effects;
+		HRESULT d = t->target->lpVtbl->Drop(t->target, data, keys, at,
+						    &eff);
+		if (SUCCEEDED(d)) {
+			*effect = eff & ok_effects;
+			r = DRAGDROP_S_DROP;
+		} else {
+			r = d;	/* the target failed it: no drop */
+		}
+	} else if (t) {
+		t->target->lpVtbl->DragLeave(t->target);
+	}
+	unpin(t);
+	return r;
 }
 
 /* ---- the registry's OLE keys ---- */

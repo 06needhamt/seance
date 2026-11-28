@@ -305,7 +305,8 @@ static void test_ui(void)
 	CHECK_STR(name, "");
 	CHECK(ShellAboutA(NULL, "Codec", "About it", NULL));
 	CHECK(Shell_NotifyIconA(0, NULL));
-	CHECK(ExtractIconA(NULL, "C:\\readme.txt", 0) == NULL);
+	/* A file that is there but holds no icons. */
+	CHECK(ExtractIconA(NULL, "C:\\readme.txt", 0) == (HICON)1);
 	CHECK_EQ(DragQueryFileA(NULL, 0xffffffff, NULL, 0), 0);
 }
 
@@ -483,7 +484,8 @@ static void test_file_info(void)
 	CHECK(fi.dwAttributes & SFGAO_FILESYSTEM);
 	CHECK_STR(fi.szDisplayName, "src");
 	CHECK_STR(fi.szTypeName, "File Folder");
-	CHECK(fi.hIcon == NULL && fi.iIcon == 0);
+	/* shell32's folder icon, third in the system list as on Windows. */
+	CHECK(fi.hIcon != NULL && fi.iIcon == 3);
 
 	CHECK(SHGetFileInfoA("C:\\src\\one.txt", 0, &fi, sizeof(fi), all));
 	CHECK(!(fi.dwAttributes & SFGAO_FOLDER) &&
@@ -530,6 +532,120 @@ static void test_file_info(void)
 		CHECK_EQ(SHGetFileInfoA(dll, 0, NULL, 0, SHGFI_EXETYPE), 0);
 	}
 	CHECK_EQ(SHGetFileInfoA("C:\\src\\one.txt", 0, NULL, 0, SHGFI_EXETYPE), 0);
+}
+
+/* A Unix path as a Z: path. */
+static void z_path(char *out, size_t n, const char *unix)
+{
+	snprintf(out, n, "Z:%s", unix);
+	for (char *c = out; *c; c++)
+		if (*c == '/')
+			*c = '\\';
+}
+
+static void test_icons(void)
+{
+	FN(HICON, ExtractIconA, HINSTANCE, LPCSTR, UINT);
+	FN(UINT, ExtractIconExA, LPCSTR, int, HICON *, HICON *, UINT);
+	FN(HICON, ExtractAssociatedIconA, HINSTANCE, LPSTR, LPWORD);
+	FN(HRESULT, SHDefExtractIconA, LPCSTR, int, UINT, HICON *, HICON *,
+	   UINT);
+	FN(DWORD_PTR, SHGetFileInfoA, LPCSTR, DWORD, SHFILEINFOA *, UINT, UINT);
+	FN(BOOL, Shell_GetImageLists, HIMAGELIST *, HIMAGELIST *);
+	FN(int, Shell_GetCachedImageIndexA, LPCSTR, int, UINT);
+	struct module *adv = mod_load("advapi32.dll", NULL);
+	HICON l[3] = { 0 }, sm[3] = { 0 }, one = NULL;
+	char path[MAX_PATH];
+	WORD idx;
+
+	/* An .ico with two images. */
+	FILE *f = fopen(on_disk("two.ico"), "wb");
+	CHECK(f != NULL);
+	if (f) {
+		BYTE hdr[6 + 32] = { 0, 0, 1, 0, 2, 0 };
+		fwrite(hdr, sizeof(hdr), 1, f);
+		fclose(f);
+	}
+	CHECK_EQ((UINT_PTR)ExtractIconA(NULL, "C:\\two.ico", (UINT)-1), 2);
+	CHECK(ExtractIconA(NULL, "C:\\two.ico", 1) != NULL);
+	CHECK(ExtractIconA(NULL, "C:\\two.ico", 2) == NULL);
+	CHECK(ExtractIconA(NULL, "C:\\none.ico", 0) == NULL);
+	CHECK_EQ(ExtractIconExA("C:\\two.ico", -1, NULL, NULL, 0), 2);
+	CHECK_EQ(ExtractIconExA("C:\\two.ico", 1, l, sm, 3), 1);
+	CHECK(l[0] && sm[0]);
+	/* shell32's own, with no file behind it. */
+	CHECK(ExtractIconA(NULL, "shell32.dll", 3) != NULL);
+	CHECK(SHDefExtractIconA("C:\\two.ico", 1, 0, &one, NULL, 32) == S_OK &&
+	      one);
+	CHECK(SHDefExtractIconA("C:\\two.ico", 5, 0, &one, NULL, 32) ==
+	      S_FALSE);
+
+	/* Icon groups in a PE file: "APP" first, then id 5. */
+	const char *dll = fixture("pe_shell.dll");
+	if (!access(dll, R_OK)) {
+		char z[1024];
+		z_path(z, sizeof(z), dll);
+		CHECK_EQ((UINT_PTR)ExtractIconA(NULL, z, (UINT)-1), 2);
+		memset(l, 0, sizeof(l));
+		CHECK_EQ(ExtractIconExA(z, 0, l, NULL, 3), 2);
+		CHECK(l[0] && l[1] && !l[2]);
+		CHECK_EQ(ExtractIconExA(z, -5, l, NULL, 1), 1);
+		CHECK_EQ(ExtractIconExA(z, -6, l, NULL, 1), 0);
+	} else {
+		printf("test_shell32: pe_shell.dll not built, skipping its icons\n");
+	}
+
+	/* No class for .txt yet: shell32's document icon. */
+	snprintf(path, sizeof(path), "C:\\readme.txt");
+	idx = 0;
+	CHECK(ExtractAssociatedIconA(NULL, path, &idx) != NULL);
+	CHECK(strstr(path, "shell32.dll") != NULL && idx == 0);
+
+	/* With one whose DefaultIcon is the .ico's second icon. */
+	LONG (WINAPI *set_value)(HKEY, LPCSTR, DWORD, LPCSTR, DWORD) =
+		adv ? mod_get_proc(adv, "RegSetValueA") : NULL;
+	CHECK(set_value != NULL);
+	if (set_value) {
+		HKEY root = (HKEY)(LONG_PTR)(LONG)0x80000000;	/* HKCR */
+		CHECK_EQ(set_value(root, ".txt", REG_SZ, "txtfile", 7), 0);
+		CHECK_EQ(set_value(root, "txtfile\\DefaultIcon", REG_SZ,
+				   "C:\\two.ico,1", 12), 0);
+		snprintf(path, sizeof(path), "C:\\readme.txt");
+		idx = 0;
+		CHECK(ExtractAssociatedIconA(NULL, path, &idx) != NULL);
+		CHECK_STR(path, "C:\\two.ico");
+		CHECK_EQ(idx, 1);
+
+		SHFILEINFOA fi;
+		memset(&fi, 0, sizeof(fi));
+		CHECK(SHGetFileInfoA("C:\\readme.txt", 0, &fi, sizeof(fi),
+				     SHGFI_ICONLOCATION));
+		CHECK_STR(fi.szDisplayName, "C:\\two.ico");
+		CHECK_EQ(fi.iIcon, 1);
+		HIMAGELIST large = NULL, small = NULL;
+		CHECK(Shell_GetImageLists(&large, &small) && large && small);
+		DWORD_PTR r = SHGetFileInfoA("C:\\readme.txt", 0, &fi,
+					     sizeof(fi), SHGFI_SYSICONINDEX |
+					     SHGFI_SMALLICON);
+		CHECK(r == (DWORD_PTR)small);
+		CHECK(fi.iIcon >= 5);
+		/* The same location is the same entry. */
+		CHECK_EQ(Shell_GetCachedImageIndexA("C:\\two.ico", 1, 0),
+			 fi.iIcon);
+		CHECK(SHGetFileInfoA("C:\\src", 0, &fi, sizeof(fi),
+				     SHGFI_SYSICONINDEX) == (DWORD_PTR)large);
+		CHECK_EQ(fi.iIcon, 3);
+		CHECK(SHGetFileInfoA("C:\\src", 0, &fi, sizeof(fi),
+				     SHGFI_SYSICONINDEX | SHGFI_OPENICON));
+		CHECK_EQ(fi.iIcon, 4);
+		/* A program with no icons gets the application one. */
+		CHECK(SHGetFileInfoA("C:\\x.exe", FILE_ATTRIBUTE_NORMAL, &fi,
+				     sizeof(fi), SHGFI_SYSICONINDEX |
+				     SHGFI_USEFILEATTRIBUTES));
+		CHECK_EQ(fi.iIcon, 2);
+	}
+	if (adv)
+		mod_free(adv);
 }
 
 /* pe_shell.dll: the same from Win32 code, through its imports. */
@@ -1162,6 +1278,831 @@ static void test_shell_link_more(void)
 	uninit();
 }
 
+/* A link's extra data blocks: a path and icon kept with %NAME%
+ * references, console properties, and ones it doesn't know, through a
+ * file and a stream. */
+static void test_shell_link_data(void)
+{
+	HRESULT (WINAPI *init)(void *) = get_from(ole, "CoInitialize");
+	void (WINAPI *uninit)(void) = get_from(ole, "CoUninitialize");
+	HRESULT (WINAPI *create)(REFCLSID, IUnknown *, DWORD, REFIID, void **) =
+		get_from(ole, "CoCreateInstance");
+	HRESULT (WINAPI *on_hglobal)(HGLOBAL, BOOL, IStream **) =
+		get_from(ole, "CreateStreamOnHGlobal");
+	BOOL (WINAPI *setenv_a)(LPCSTR, LPCSTR) =
+		get_from(k32, "SetEnvironmentVariableA");
+	HLOCAL (WINAPI *local_free)(HLOCAL) = get_from(k32, "LocalFree");
+	IShellLinkA *la = NULL;
+	IShellLinkDataList *dl = NULL;
+	IPersistFile *pf = NULL;
+	char a[MAX_PATH];
+	DWORD f = 0;
+	void *blk = NULL;
+	int idx = -1;
+
+	CHECK(SUCCEEDED(init(NULL)));
+	CHECK(setenv_a("SEANCE_LNK", "C:\\envdir"));
+	CHECK(create(&CLSID_ShellLink, NULL, 1, &IID_IShellLinkA, (void **)&la) ==
+	      S_OK && la);
+	if (!la)
+		return;
+	CHECK(la->lpVtbl->QueryInterface(la, &IID_IShellLinkDataList,
+					 (void **)&dl) == S_OK && dl);
+	CHECK(la->lpVtbl->QueryInterface(la, &IID_IPersistFile,
+					 (void **)&pf) == S_OK && pf);
+	if (!dl || !pf)
+		return;
+	CHECK(dl->lpVtbl->GetFlags(dl, &f) == S_OK && !(f & SLDF_HAS_EXP_SZ));
+
+	/* The target is the expansion; the raw path is in its block. */
+	CHECK(SUCCEEDED(la->lpVtbl->SetPath(la, "%SEANCE_LNK%\\a.exe")));
+	CHECK(la->lpVtbl->GetPath(la, a, MAX_PATH, NULL, 0) == S_OK);
+	CHECK_STR(a, "C:\\envdir\\a.exe");
+	CHECK(la->lpVtbl->GetPath(la, a, MAX_PATH, NULL, SLGP_RAWPATH) == S_OK);
+	CHECK_STR(a, "%SEANCE_LNK%\\a.exe");
+	CHECK(dl->lpVtbl->GetFlags(dl, &f) == S_OK && (f & SLDF_HAS_EXP_SZ) &&
+	      (f & SLDF_HAS_LINK_INFO) && (f & SLDF_UNICODE));
+	CHECK(dl->lpVtbl->CopyDataBlock(dl, EXP_SZ_LINK_SIG, &blk) == S_OK &&
+	      blk);
+	if (blk) {
+		EXP_SZ_LINK *e = blk;
+		CHECK_EQ(e->dbh.cbSize, sizeof(EXP_SZ_LINK));
+		CHECK_STR(e->szTarget, "%SEANCE_LNK%\\a.exe");
+		char *c = utf16_to_utf8_dup(e->swzTarget);
+		CHECK_STR(c, "%SEANCE_LNK%\\a.exe");
+		free(c);
+		local_free(blk);
+		blk = NULL;
+	}
+	CHECK(dl->lpVtbl->CopyDataBlock(dl, EXP_DARWIN_ID_SIG, &blk) == E_FAIL &&
+	      !blk);
+	CHECK(SUCCEEDED(la->lpVtbl->SetIconLocation(la, "%SEANCE_LNK%\\i.ico",
+						    2)));
+	CHECK(dl->lpVtbl->GetFlags(dl, &f) == S_OK &&
+	      (f & SLDF_HAS_EXP_ICON_SZ));
+
+	/* Console properties, and a block no one knows. */
+	NT_FE_CONSOLE_PROPS fe = { { sizeof(fe), NT_FE_CONSOLE_PROPS_SIG },
+				   932 };
+	CHECK(dl->lpVtbl->AddDataBlock(dl, &fe) == S_OK);
+	NT_CONSOLE_PROPS con;
+	memset(&con, 0, sizeof(con));
+	con.dbh.cbSize = sizeof(con);
+	con.dbh.dwSignature = NT_CONSOLE_PROPS_SIG;
+	con.dwScreenBufferSize.X = 80;
+	con.dwScreenBufferSize.Y = 300;
+	con.FaceName[0] = 'L';
+	con.ColorTable[15] = 0xffffff;
+	CHECK(dl->lpVtbl->AddDataBlock(dl, &con) == S_OK);
+	struct { DATABLOCK_HEADER h; DWORD v; } odd = {
+		{ sizeof(odd), 0xA0000099 }, 0x12345678 };
+	CHECK(dl->lpVtbl->AddDataBlock(dl, &odd) == S_OK);
+	/* A known block of the wrong size is refused. */
+	struct { DATABLOCK_HEADER h; DWORD v; } bad = {
+		{ sizeof(bad), EXP_DARWIN_ID_SIG }, 0 };
+	CHECK(dl->lpVtbl->AddDataBlock(dl, &bad) == E_INVALIDARG);
+	/* Adding one again replaces it. */
+	fe.uCodePage = 936;
+	CHECK(dl->lpVtbl->AddDataBlock(dl, &fe) == S_OK);
+	CHECK(dl->lpVtbl->SetFlags(dl, f | SLDF_RUNAS_USER) == S_OK);
+
+	WCHAR *name = w16("C:\\env.lnk");
+	CHECK(pf->lpVtbl->Save(pf, name, TRUE) == S_OK);
+
+	/* Into a stream, with more after it. */
+	IPersistStream *ps = NULL;
+	IStream *st = NULL;
+	CHECK(la->lpVtbl->QueryInterface(la, &IID_IPersistStream,
+					 (void **)&ps) == S_OK && ps);
+	CHECK(on_hglobal(NULL, TRUE, &st) == S_OK && st);
+	if (ps && st) {
+		ULONG wrote = 0;
+		CHECK(ps->lpVtbl->Save(ps, st, FALSE) == S_OK);
+		CHECK(st->lpVtbl->Write(st, "tail", 4, &wrote) == S_OK);
+	}
+	if (ps)
+		ps->lpVtbl->Release(ps);
+	ps = NULL;
+	pf->lpVtbl->Release(pf);
+	dl->lpVtbl->Release(dl);
+	la->lpVtbl->Release(la);
+	pf = NULL;
+	dl = NULL;
+	la = NULL;
+
+	/* Read back with the variable changed: the path is expanded again. */
+	CHECK(setenv_a("SEANCE_LNK", "C:\\other"));
+	for (int pass = 0; pass < 2; pass++) {
+		CHECK(create(&CLSID_ShellLink, NULL, 1, &IID_IShellLinkA,
+			     (void **)&la) == S_OK && la);
+		if (!la)
+			break;
+		la->lpVtbl->QueryInterface(la, &IID_IShellLinkDataList,
+					   (void **)&dl);
+		if (!pass) {
+			la->lpVtbl->QueryInterface(la, &IID_IPersistFile,
+						   (void **)&pf);
+			CHECK(pf && pf->lpVtbl->Load(pf, name, 0) == S_OK);
+			if (pf)
+				pf->lpVtbl->Release(pf);
+			pf = NULL;
+		} else if (st) {
+			LARGE_INTEGER zero = { 0 };
+			char tail[4] = { 0 };
+			ULONG got = 0;
+			la->lpVtbl->QueryInterface(la, &IID_IPersistStream,
+						   (void **)&ps);
+			CHECK(st->lpVtbl->Seek(st, zero, 0, NULL) == S_OK);
+			CHECK(ps && ps->lpVtbl->Load(ps, st) == S_OK);
+			/* The stream is left just after the link. */
+			CHECK(st->lpVtbl->Read(st, tail, 4, &got) == S_OK &&
+			      got == 4 && !memcmp(tail, "tail", 4));
+			if (ps)
+				ps->lpVtbl->Release(ps);
+			ps = NULL;
+		}
+		CHECK(la->lpVtbl->GetPath(la, a, MAX_PATH, NULL, 0) == S_OK);
+		CHECK_STR(a, "C:\\other\\a.exe");
+		CHECK(la->lpVtbl->GetPath(la, a, MAX_PATH, NULL,
+					  SLGP_RAWPATH) == S_OK);
+		CHECK_STR(a, "%SEANCE_LNK%\\a.exe");
+		CHECK(la->lpVtbl->GetIconLocation(la, a, MAX_PATH, &idx) ==
+		      S_OK);
+		CHECK_STR(a, "%SEANCE_LNK%\\i.ico");
+		CHECK_EQ(idx, 2);
+		if (!dl)
+			break;
+		CHECK(dl->lpVtbl->GetFlags(dl, &f) == S_OK &&
+		      (f & SLDF_HAS_EXP_SZ) && (f & SLDF_HAS_EXP_ICON_SZ) &&
+		      (f & SLDF_RUNAS_USER));
+		CHECK(dl->lpVtbl->CopyDataBlock(dl, NT_FE_CONSOLE_PROPS_SIG,
+						&blk) == S_OK && blk);
+		if (blk) {
+			CHECK_EQ(((NT_FE_CONSOLE_PROPS *)blk)->uCodePage, 936);
+			local_free(blk);
+			blk = NULL;
+		}
+		CHECK(dl->lpVtbl->CopyDataBlock(dl, NT_CONSOLE_PROPS_SIG,
+						&blk) == S_OK && blk);
+		if (blk) {
+			NT_CONSOLE_PROPS *c = blk;
+			CHECK_EQ(c->dwScreenBufferSize.Y, 300);
+			CHECK_EQ(c->FaceName[0], 'L');
+			CHECK_EQ(c->ColorTable[15], 0xffffff);
+			local_free(blk);
+			blk = NULL;
+		}
+		CHECK(dl->lpVtbl->CopyDataBlock(dl, 0xA0000099, &blk) == S_OK &&
+		      blk);
+		if (blk) {
+			CHECK_EQ(((DWORD *)blk)[2], 0x12345678);
+			local_free(blk);
+			blk = NULL;
+		}
+		/* Without its block the path is just the expansion. */
+		CHECK(dl->lpVtbl->RemoveDataBlock(dl, EXP_SZ_LINK_SIG) == S_OK);
+		CHECK(dl->lpVtbl->RemoveDataBlock(dl, EXP_SZ_LINK_SIG) ==
+		      E_FAIL);
+		CHECK(dl->lpVtbl->GetFlags(dl, &f) == S_OK &&
+		      !(f & SLDF_HAS_EXP_SZ));
+		CHECK(la->lpVtbl->GetPath(la, a, MAX_PATH, NULL,
+					  SLGP_RAWPATH) == S_OK);
+		CHECK_STR(a, "C:\\other\\a.exe");
+		dl->lpVtbl->Release(dl);
+		la->lpVtbl->Release(la);
+		dl = NULL;
+		la = NULL;
+	}
+	if (st)
+		st->lpVtbl->Release(st);
+
+	/* A block running past the end of the file doesn't load. */
+	FILE *fp = fopen(on_disk("env.lnk"), "r+b");
+	CHECK(fp != NULL);
+	if (fp) {
+		long size;
+		fseek(fp, 0, SEEK_END);
+		size = ftell(fp);
+		/* The terminal block becomes a size far too big. */
+		fseek(fp, size - 4, SEEK_SET);
+		DWORD big = 0x1000;
+		fwrite(&big, 4, 1, fp);
+		fclose(fp);
+		CHECK(create(&CLSID_ShellLink, NULL, 1, &IID_IPersistFile,
+			     (void **)&pf) == S_OK && pf);
+		if (pf) {
+			CHECK(FAILED(pf->lpVtbl->Load(pf, name, 0)));
+			pf->lpVtbl->Release(pf);
+		}
+	}
+	free(name);
+	uninit();
+}
+
+/* A data object's HDROP files, through DragQueryFile, joined by '|'. */
+static void hdrop_text(IDataObject *d, char *out, size_t n)
+{
+	FN(UINT, DragQueryFileA, HDROP, UINT, LPSTR, UINT);
+	void (WINAPI *release)(STGMEDIUM *) = get_from(ole, "ReleaseStgMedium");
+	FORMATETC fe = { CF_HDROP, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	STGMEDIUM m;
+
+	out[0] = 0;
+	memset(&m, 0, sizeof(m));
+	if (d->lpVtbl->GetData(d, &fe, &m) != S_OK)
+		return;
+	UINT k = DragQueryFileA(m.hGlobal, 0xffffffff, NULL, 0);
+	for (UINT i = 0; i < k; i++) {
+		char f[MAX_PATH];
+		DragQueryFileA(m.hGlobal, i, f, sizeof(f));
+		size_t at = strlen(out);
+		snprintf(out + at, n - at, "%s%s", i ? "|" : "", f);
+	}
+	release(&m);
+}
+
+/* The objects of a folder's items and of the folder: data objects,
+ * context menus, drop targets, icons, a view, and dropped files. */
+/* A drop source that lets go at once. */
+static WINAPI HRESULT src_qi(IDropSource *self, REFIID riid, void **ppv)
+{
+	*ppv = self;
+	return S_OK;
+}
+static WINAPI ULONG src_ref(IDropSource *self)
+{
+	return 1;
+}
+static WINAPI HRESULT src_query(IDropSource *self, BOOL esc, DWORD keys)
+{
+	return esc ? DRAGDROP_S_CANCEL : DRAGDROP_S_DROP;
+}
+static WINAPI HRESULT src_feedback(IDropSource *self, DWORD effect)
+{
+	return DRAGDROP_S_USEDEFAULTCURSORS;
+}
+static const IDropSourceVtbl src_vtbl = {
+	src_qi, src_ref, src_ref, src_query, src_feedback,
+};
+
+/* Messages queued for this thread (edits and sheets finish later). */
+static void pump_all(struct module *u32)
+{
+	BOOL (WINAPI *peek)(MSG *, HWND, UINT, UINT, UINT) =
+		mod_get_proc(u32, "PeekMessageW");
+	LRESULT (WINAPI *dispatch)(const MSG *) =
+		mod_get_proc(u32, "DispatchMessageW");
+	MSG m;
+	for (int i = 0; i < 100 && peek(&m, NULL, 0, 0, 1); i++)
+		dispatch(&m);
+}
+
+/* Rename through the view's list, then a Properties sheet that renames
+ * again and makes the file read-only. */
+static void view_rename_and_properties(IShellView *sv, HWND list)
+{
+	FN(LPITEMIDLIST, ILCreateFromPathA, LPCSTR);
+	FN(void, ILFree, LPITEMIDLIST);
+	struct module *u32 = mod_load("user32.dll", NULL);
+	LRESULT (WINAPI *send)(HWND, UINT, WPARAM, LPARAM) =
+		mod_get_proc(u32, "SendMessageW");
+	HWND (WINAPI *find)(LPCWSTR, LPCWSTR) = mod_get_proc(u32, "FindWindowW");
+	BOOL (WINAPI *is_window)(HWND) = mod_get_proc(u32, "IsWindow");
+	UINT (WINAPI *get_item_text)(HWND, int, LPSTR, int) =
+		mod_get_proc(u32, "GetDlgItemTextA");
+	BOOL (WINAPI *set_item_text)(HWND, int, LPCSTR) =
+		mod_get_proc(u32, "SetDlgItemTextA");
+	HWND (WINAPI *item)(HWND, int) = mod_get_proc(u32, "GetDlgItem");
+	DWORD (WINAPI *attrs)(LPCSTR) = get_from(k32, "GetFileAttributesA");
+	BOOL (WINAPI *set_attrs)(LPCSTR, DWORD) =
+		get_from(k32, "SetFileAttributesA");
+	LPITEMIDLIST c = ILCreateFromPathA("C:\\ui\\c.txt");
+	IContextMenu *cm = NULL;
+	char text[256];
+
+	CHECK(c && list);
+	if (!c || !list)
+		return;
+	CHECK(sv->lpVtbl->SelectItem(sv, c, SVSI_SELECT | SVSI_DESELECTOTHERS)
+	      == S_OK);
+	ILFree(c);
+	CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_SELECTION, &IID_IContextMenu,
+					(void **)&cm) == S_OK && cm);
+	if (!cm)
+		return;
+	CMINVOKECOMMANDINFO ci;
+	memset(&ci, 0, sizeof(ci));
+	ci.cbSize = sizeof(ci);
+	ci.lpVerb = "rename";
+	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+	HWND edit = (HWND)send(list, LVM_GETEDITCONTROL, 0, 0);
+	CHECK(edit != NULL);
+	if (edit) {
+		send(edit, WM_SETTEXT, 0, (LPARAM)u"d.txt");
+		send(edit, WM_KEYDOWN, VK_RETURN, 0);
+		pump_all(u32);
+		CHECK(!send(list, LVM_GETEDITCONTROL, 0, 0));
+		CHECK(!is_window(edit));
+	}
+	CHECK(exists("ui/d.txt") && !exists("ui/c.txt"));
+	/* The row shows the new name. */
+	int row = -1;
+	for (int i = 0; i < 4 && row < 0; i++) {
+		WCHAR w[64] = { 0 };
+		LVITEMW li;
+		memset(&li, 0, sizeof(li));
+		li.pszText = w;
+		li.cchTextMax = 64;
+		send(list, LVM_GETITEMTEXTW, i, (LPARAM)&li);
+		if (!memcmp(w, u"d.txt", 12))
+			row = i;
+	}
+	CHECK(row >= 0);
+	/* The menu names c.txt, which is gone: one for d.txt. */
+	cm->lpVtbl->Release(cm);
+	cm = NULL;
+	CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_SELECTION, &IID_IContextMenu,
+					(void **)&cm) == S_OK && cm);
+	if (!cm)
+		return;
+	/* Escape leaves the name alone. */
+	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+	edit = (HWND)send(list, LVM_GETEDITCONTROL, 0, 0);
+	if (edit) {
+		send(edit, WM_SETTEXT, 0, (LPARAM)u"x.txt");
+		send(edit, WM_KEYDOWN, VK_ESCAPE, 0);
+		pump_all(u32);
+	}
+	CHECK(exists("ui/d.txt") && !exists("ui/x.txt"));
+	/* A bad name is refused and the label stays. */
+	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+	edit = (HWND)send(list, LVM_GETEDITCONTROL, 0, 0);
+	if (edit) {
+		send(edit, WM_SETTEXT, 0, (LPARAM)u"a?b");
+		send(edit, WM_KEYDOWN, VK_RETURN, 0);
+		pump_all(u32);
+	}
+	CHECK(exists("ui/d.txt"));
+
+	/* Properties: a modeless sheet with a General page. */
+	ci.lpVerb = "properties";
+	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+	cm->lpVtbl->Release(cm);
+	HWND sheet = find(NULL, u"d.txt Properties");
+	CHECK(sheet != NULL);
+	if (!sheet)
+		return;
+	HWND page = (HWND)send(sheet, PSM_GETCURRENTPAGEHWND, 0, 0);
+	CHECK(page != NULL);
+	if (page) {
+		get_item_text(page, 101, text, sizeof(text));
+		CHECK_STR(text, "d.txt");
+		get_item_text(page, 103, text, sizeof(text));
+		CHECK_STR(text, "C:\\ui");
+		get_item_text(page, 104, text, sizeof(text));
+		CHECK_STR(text, "1 bytes");
+		get_item_text(page, 107, text, sizeof(text));
+		CHECK(strlen(text) == 19 && text[4] == '-');
+		CHECK_EQ(send(item(page, 110), BM_GETCHECK, 0, 0), BST_UNCHECKED);
+		set_item_text(page, 101, "e.txt");
+		send(item(page, 110), BM_CLICK, 0, 0);
+		CHECK_EQ(send(item(page, 110), BM_GETCHECK, 0, 0), BST_CHECKED);
+		send(sheet, PSM_PRESSBUTTON, PSBTN_OK, 0);
+		pump_all(u32);
+	}
+	CHECK(!is_window(sheet));
+	CHECK(exists("ui/e.txt") && !exists("ui/d.txt"));
+	DWORD a = attrs("C:\\ui\\e.txt");
+	CHECK(a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY));
+	CHECK(set_attrs("C:\\ui\\e.txt", FILE_ATTRIBUTE_NORMAL));
+	a = attrs("C:\\ui\\e.txt");
+	CHECK(a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_READONLY));
+
+	/* The folder's own properties, from the background; Cancel. */
+	CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_BACKGROUND, &IID_IContextMenu,
+					(void **)&cm) == S_OK && cm);
+	if (!cm)
+		return;
+	CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+	cm->lpVtbl->Release(cm);
+	sheet = find(NULL, u"ui Properties");
+	CHECK(sheet != NULL);
+	if (!sheet)
+		return;
+	page = (HWND)send(sheet, PSM_GETCURRENTPAGEHWND, 0, 0);
+	if (page) {
+		get_item_text(page, 102, text, sizeof(text));
+		CHECK_STR(text, "File Folder");
+		get_item_text(page, 105, text, sizeof(text));
+		CHECK(strstr(text, " Files, ") && strstr(text, " Folder"));
+		set_item_text(page, 101, "renamed");
+	}
+	send(sheet, PSM_PRESSBUTTON, PSBTN_CANCEL, 0);
+	pump_all(u32);
+	CHECK(!is_window(sheet));
+	CHECK(exists("ui/e.txt"));
+}
+
+static void test_shell_ui(void)
+{
+	FN(HRESULT, SHGetDesktopFolder, IShellFolder **);
+	FN(LPITEMIDLIST, ILCreateFromPathA, LPCSTR);
+	FN(void, ILFree, LPITEMIDLIST);
+	FN(UINT, DragQueryFileA, HDROP, UINT, LPSTR, UINT);
+	FN(UINT, DragQueryFileW, HDROP, UINT, LPWSTR, UINT);
+	FN(BOOL, DragQueryPoint, HDROP, POINT *);
+	FN(void, DragFinish, HDROP);
+	HRESULT (WINAPI *ole_init)(void *) = get_from(ole, "OleInitialize");
+	void (WINAPI *ole_uninit)(void) = get_from(ole, "OleUninitialize");
+	HGLOBAL (WINAPI *galloc)(UINT, SIZE_T) = get_from(k32, "GlobalAlloc");
+	void *(WINAPI *glock)(HGLOBAL) = get_from(k32, "GlobalLock");
+	BOOL (WINAPI *gunlock)(HGLOBAL) = get_from(k32, "GlobalUnlock");
+	struct module *u32 = mod_load("user32.dll", NULL);
+	HMENU (WINAPI *popup)(void) = u32 ? mod_get_proc(u32, "CreatePopupMenu") :
+				      NULL;
+	LRESULT (WINAPI *send)(HWND, UINT, WPARAM, LPARAM) =
+		u32 ? mod_get_proc(u32, "SendMessageW") : NULL;
+	HWND (WINAPI *child)(HWND, UINT) = u32 ? mod_get_proc(u32, "GetWindow") :
+					   NULL;
+	char text[1024];
+	IShellFolder *desk = NULL, *ui = NULL;
+
+	CHECK(popup && send && child);
+	if (!popup || !send || !child)
+		return;
+
+	/* An HDROP made by hand, ANSI and then wide. */
+	static const char files_a[] = "C:\\one.txt\0C:\\two\\x.avi\0";
+	HGLOBAL h = galloc(0x42, sizeof(DROPFILES) + sizeof(files_a));
+	DROPFILES *df = glock(h);
+	df->pFiles = sizeof(DROPFILES);
+	df->pt.x = 10;
+	df->pt.y = 20;
+	memcpy(df + 1, files_a, sizeof(files_a));
+	gunlock(h);
+	CHECK_EQ(DragQueryFileA(h, 0xffffffff, NULL, 0), 2);
+	CHECK_EQ(DragQueryFileA(h, 1, NULL, 0), 12);
+	char small[6];
+	CHECK_EQ(DragQueryFileA(h, 1, small, sizeof(small)), 5);
+	CHECK_STR(small, "C:\\tw");
+	CHECK_EQ(DragQueryFileA(h, 2, small, sizeof(small)), 0);
+	POINT pt = { 0, 0 };
+	CHECK(DragQueryPoint(h, &pt) && pt.x == 10 && pt.y == 20);
+	DragFinish(h);
+	h = galloc(0x42, sizeof(DROPFILES) + 16 * sizeof(WCHAR));
+	df = glock(h);
+	df->pFiles = sizeof(DROPFILES);
+	df->fWide = TRUE;
+	df->fNC = TRUE;
+	WCHAR *wf = w16("C:\\\xe6\x97\xa5.txt");
+	memcpy(df + 1, wf, (wstrlen(wf) + 1) * sizeof(WCHAR));
+	gunlock(h);
+	WCHAR wbuf[MAX_PATH];
+	CHECK_EQ(DragQueryFileW(h, 0xffffffff, NULL, 0), 1);
+	CHECK_EQ(DragQueryFileW(h, 0, wbuf, MAX_PATH), 8);
+	CHECK(!memcmp(wbuf, wf, 9 * sizeof(WCHAR)));
+	CHECK(!DragQueryPoint(h, &pt));		/* outside the client area */
+	free(wf);
+	DragFinish(h);
+
+	CHECK_EQ(ole_init(NULL), S_OK);
+	mkdir(on_disk("ui"), 0755);
+	mkdir(on_disk("ui/sub"), 0755);
+	write_file("ui/a.txt", "a");
+	write_file("ui/b.txt", "b");
+	write_file("ui/gone.txt", "g");
+	CHECK(SHGetDesktopFolder(&desk) == S_OK && desk);
+	LPITEMIDLIST ui_pidl = ILCreateFromPathA("C:\\ui");
+	LPITEMIDLIST a = ILCreateFromPathA("C:\\ui\\a.txt");
+	LPITEMIDLIST b = ILCreateFromPathA("C:\\ui\\b.txt");
+	LPITEMIDLIST sub = ILCreateFromPathA("C:\\ui\\sub");
+	LPITEMIDLIST gone = ILCreateFromPathA("C:\\ui\\gone.txt");
+	CHECK(desk && desk->lpVtbl->BindToObject(desk, ui_pidl, NULL,
+			&IID_IShellFolder, (void **)&ui) == S_OK && ui);
+	if (!ui || !a || !b || !sub || !gone)
+		goto done;
+
+	/* A data object: CF_HDROP and the ID list array. */
+	LPCITEMIDLIST two[2] = { a, b };
+	IDataObject *d = NULL;
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 2, two, &IID_IDataObject,
+					NULL, (void **)&d) == S_OK && d);
+	if (d) {
+		hdrop_text(d, text, sizeof(text));
+		CHECK_STR(text, "C:\\ui\\a.txt|C:\\ui\\b.txt");
+		IEnumFORMATETC *e = NULL;
+		FORMATETC fe[4];
+		ULONG got = 0;
+		CHECK(d->lpVtbl->EnumFormatEtc(d, 1, &e) == S_OK && e);
+		if (e) {
+			CHECK(e->lpVtbl->Next(e, 4, fe, &got) == S_FALSE);
+			CHECK_EQ(got, 2);
+			CHECK_EQ(fe[0].cfFormat, CF_HDROP);
+			e->lpVtbl->Release(e);
+		}
+		/* The array: two items after the folder's own list. */
+		FORMATETC ida = { got == 2 ? fe[1].cfFormat : 0, NULL,
+				  DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+		STGMEDIUM m;
+		memset(&m, 0, sizeof(m));
+		CHECK(d->lpVtbl->GetData(d, &ida, &m) == S_OK);
+		CIDA *c = m.hGlobal ? glock(m.hGlobal) : NULL;
+		CHECK(c && c->cidl == 2);
+		if (c) {
+			char got_path[MAX_PATH];
+			FN(BOOL, SHGetPathFromIDListA, LPCITEMIDLIST, LPSTR);
+			CHECK(SHGetPathFromIDListA((LPCITEMIDLIST)((BYTE *)c +
+					c->aoffset[0]), got_path));
+			CHECK_STR(got_path, "C:\\ui");
+			CHECK(SHGetPathFromIDListA((LPCITEMIDLIST)((BYTE *)c +
+					c->aoffset[2]), got_path));
+			CHECK_STR(got_path, "C:\\ui\\b.txt");
+			gunlock(m.hGlobal);
+		}
+		void (WINAPI *release)(STGMEDIUM *) =
+			get_from(ole, "ReleaseStgMedium");
+		release(&m);
+		ida.tymed = TYMED_ISTREAM;
+		CHECK(d->lpVtbl->QueryGetData(d, &ida) == DV_E_TYMED);
+		ida.cfFormat = 0x7777;
+		ida.tymed = TYMED_HGLOBAL;
+		CHECK(d->lpVtbl->QueryGetData(d, &ida) == DV_E_FORMATETC);
+		d->lpVtbl->Release(d);
+	}
+
+	/* Icons of items. */
+	IExtractIconA *xi = NULL;
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&sub,
+					&IID_IExtractIconA, NULL,
+					(void **)&xi) == S_OK && xi);
+	if (xi) {
+		char loc[MAX_PATH];
+		int idx = -1;
+		UINT fl = 0;
+		HICON big = NULL;
+		CHECK(xi->lpVtbl->GetIconLocation(xi, 0, loc, MAX_PATH, &idx,
+						  &fl) == S_OK);
+		CHECK(strstr(loc, "shell32.dll") && idx == 3 &&
+		      fl == GIL_PERCLASS);
+		CHECK(xi->lpVtbl->GetIconLocation(xi, GIL_OPENICON, loc,
+						  MAX_PATH, &idx, &fl) == S_OK &&
+		      idx == 4);
+		CHECK(xi->lpVtbl->Extract(xi, loc, idx, &big, NULL, 32) ==
+		      S_OK && big);
+		xi->lpVtbl->Release(xi);
+	}
+
+	/* Context menu of a file: its verbs, then copy and paste. */
+	IContextMenu *cm = NULL;
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&a,
+					&IID_IContextMenu, NULL,
+					(void **)&cm) == S_OK && cm);
+	if (cm) {
+		HMENU menu = popup();
+		HRESULT hr = cm->lpVtbl->QueryContextMenu(cm, menu, 0, 100,
+							  0x7fff,
+							  CMF_CANRENAME);
+		CHECK_EQ(hr & 0xffff, 8);
+		CHECK_EQ(cm->lpVtbl->QueryContextMenu(cm, menu, 0, 100, 0x7fff,
+						      CMF_DEFAULTONLY) & 0xffff,
+			 1);
+		char verb[32];
+		CHECK(cm->lpVtbl->GetCommandString(cm, 5, GCS_VERBA, NULL, verb,
+						   sizeof(verb)) == S_OK);
+		CHECK_STR(verb, "delete");
+		WCHAR wverb[32];
+		CHECK(cm->lpVtbl->GetCommandString(cm, 3, GCS_VERBW, NULL,
+						   (LPSTR)wverb, 32) == S_OK);
+		CHECK(wverb[0] == 'c' && wverb[3] == 'y' && !wverb[4]);
+		CHECK(cm->lpVtbl->GetCommandString(cm, 4, GCS_VALIDATEA, NULL,
+						   NULL, 0) == S_FALSE);
+		CMINVOKECOMMANDINFO ci;
+		memset(&ci, 0, sizeof(ci));
+		ci.cbSize = sizeof(ci);
+		ci.lpVerb = "frobnicate";
+		CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == E_INVALIDARG);
+		ci.lpVerb = "rename";
+		CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) ==
+		      HRESULT_FROM_WIN32(ERROR_CANCELLED));
+		ci.lpVerb = (LPCSTR)(ULONG_PTR)3;	/* copy, by offset */
+		CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+		cm->lpVtbl->Release(cm);
+	}
+	/* Paste into sub, from its own menu. */
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&sub,
+					&IID_IContextMenu, NULL,
+					(void **)&cm) == S_OK && cm);
+	if (cm) {
+		CMINVOKECOMMANDINFO ci;
+		memset(&ci, 0, sizeof(ci));
+		ci.cbSize = sizeof(ci);
+		ci.lpVerb = "paste";
+		CHECK(cm->lpVtbl->InvokeCommand(cm, &ci) == S_OK);
+		CHECK(exists("ui/sub/a.txt") && exists("ui/a.txt"));
+		cm->lpVtbl->Release(cm);
+	}
+	/* Pasting into the folder it came from makes a "Copy of". */
+	IContextMenu *bg = NULL;
+	CHECK(ui->lpVtbl->CreateViewObject(ui, NULL, &IID_IContextMenu,
+					   (void **)&bg) == S_OK && bg);
+	if (bg) {
+		CMINVOKECOMMANDINFO ci;
+		memset(&ci, 0, sizeof(ci));
+		ci.cbSize = sizeof(ci);
+		ci.lpVerb = "paste";
+		CHECK(bg->lpVtbl->InvokeCommand(bg, &ci) == S_OK);
+		CHECK(exists("ui/Copy of a.txt"));
+		ci.lpVerb = "delete";
+		CHECK(bg->lpVtbl->InvokeCommand(bg, &ci) == E_INVALIDARG);
+		bg->lpVtbl->Release(bg);
+	}
+	/* Delete with Shift down: gone, not in the Recycle Bin. */
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&gone,
+					&IID_IContextMenu, NULL,
+					(void **)&cm) == S_OK && cm);
+	if (cm) {
+		CMINVOKECOMMANDINFOEX ci;
+		memset(&ci, 0, sizeof(ci));
+		ci.cbSize = sizeof(ci);
+		ci.fMask = CMIC_MASK_UNICODE | CMIC_MASK_SHIFT_DOWN;
+		ci.lpVerb = "open";
+		WCHAR *del = w16("delete");
+		ci.lpVerbW = del;
+		CHECK(cm->lpVtbl->InvokeCommand(cm, (LPCMINVOKECOMMANDINFO)&ci) ==
+		      S_OK);
+		CHECK(!exists("ui/gone.txt"));
+		free(del);
+		cm->lpVtbl->Release(cm);
+	}
+
+	/* Dropping on sub: Ctrl copies; on the same drive, no keys move. */
+	IDropTarget *dt = NULL;
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&sub,
+					&IID_IDropTarget, NULL,
+					(void **)&dt) == S_OK && dt);
+	CHECK(ui->lpVtbl->GetUIObjectOf(ui, NULL, 1, (LPCITEMIDLIST *)&b,
+					&IID_IDataObject, NULL,
+					(void **)&d) == S_OK && d);
+	if (dt && d) {
+		POINTL at = { 0, 0 };
+		DWORD eff = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+		CHECK(dt->lpVtbl->DragEnter(dt, d, MK_CONTROL, at, &eff) ==
+		      S_OK && eff == DROPEFFECT_COPY);
+		eff = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+		CHECK(dt->lpVtbl->DragOver(dt, 0, at, &eff) == S_OK &&
+		      eff == DROPEFFECT_MOVE);
+		eff = DROPEFFECT_COPY;
+		CHECK(dt->lpVtbl->DragOver(dt, MK_SHIFT, at, &eff) == S_OK &&
+		      eff == DROPEFFECT_COPY);
+		CHECK(dt->lpVtbl->DragLeave(dt) == S_OK);
+		eff = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+		CHECK(dt->lpVtbl->Drop(dt, d, MK_CONTROL, at, &eff) == S_OK &&
+		      eff == DROPEFFECT_COPY);
+		CHECK(exists("ui/sub/b.txt") && exists("ui/b.txt"));
+		CHECK(!remove(on_disk("ui/sub/b.txt")));
+		eff = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+		CHECK(dt->lpVtbl->Drop(dt, d, 0, at, &eff) == S_OK &&
+		      eff == DROPEFFECT_MOVE);
+		CHECK(exists("ui/sub/b.txt") && !exists("ui/b.txt"));
+
+		/* Dragged with DoDragDrop onto a window registering sub's
+		 * target, under the cursor: no keys, so a move. */
+		HRESULT (WINAPI *reg)(HWND, IDropTarget *) =
+			get_from(ole, "RegisterDragDrop");
+		HRESULT (WINAPI *revoke)(HWND) =
+			get_from(ole, "RevokeDragDrop");
+		HRESULT (WINAPI *drag)(IDataObject *, IDropSource *, DWORD,
+				       DWORD *) = get_from(ole, "DoDragDrop");
+		HWND (WINAPI *mkwin)(DWORD, LPCSTR, LPCSTR, DWORD, int, int,
+				     int, int, HWND, HMENU, HINSTANCE, void *) =
+			u32 ? mod_get_proc(u32, "CreateWindowExA") : NULL;
+		BOOL (WINAPI *setcur)(int, int) =
+			u32 ? mod_get_proc(u32, "SetCursorPos") : NULL;
+		BOOL (WINAPI *destroy)(HWND) =
+			u32 ? mod_get_proc(u32, "DestroyWindow") : NULL;
+		CHECK(mkwin && setcur && destroy);
+		CHECK(!remove(on_disk("ui/sub/b.txt")));
+		write_file("ui/b.txt", "b");
+		HWND w = mkwin ? mkwin(0, "STATIC", "sub", WS_VISIBLE, 300, 300,
+				       40, 40, NULL, NULL, NULL, NULL) : NULL;
+		CHECK(w);
+		if (w && setcur && destroy) {
+			IDropSource ds = { &src_vtbl };
+			CHECK(setcur(310, 310));
+			CHECK_EQ(reg(w, dt), S_OK);
+			eff = 0;
+			CHECK_EQ(drag(d, &ds, DROPEFFECT_COPY | DROPEFFECT_MOVE,
+				      &eff), DRAGDROP_S_DROP);
+			CHECK_EQ(eff, DROPEFFECT_MOVE);
+			CHECK(exists("ui/sub/b.txt") && !exists("ui/b.txt"));
+			CHECK_EQ(revoke(w), S_OK);
+			destroy(w);
+			setcur(512, 384);
+		}
+	}
+	if (dt)
+		dt->lpVtbl->Release(dt);
+	if (d)
+		d->lpVtbl->Release(d);
+	d = NULL;
+
+	/* A view: a window with a list view of the items, a selection. */
+	IShellView *sv = NULL;
+	CHECK(ui->lpVtbl->CreateViewObject(ui, NULL, &IID_IShellView,
+					   (void **)&sv) == S_OK && sv);
+	if (sv) {
+		FOLDERSETTINGS fs = { FVM_DETAILS, 0 }, back;
+		RECT rc = { 0, 0, 200, 100 };
+		HWND w = NULL;
+		CHECK(sv->lpVtbl->CreateViewWindow(sv, NULL, &fs, NULL, &rc,
+						   &w) == S_OK && w);
+		HWND got = NULL;
+		CHECK(sv->lpVtbl->GetWindow(sv, &got) == S_OK && got == w);
+		HWND list = w ? child(w, 5) : NULL;
+		CHECK(list != NULL);
+		/* sub, a.txt and Copy of a.txt. */
+		if (list)
+			CHECK_EQ(send(list, LVM_GETITEMCOUNT, 0, 0), 3);
+		CHECK(sv->lpVtbl->GetCurrentInfo(sv, &back) == S_OK &&
+		      back.ViewMode == FVM_DETAILS);
+		CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_SELECTION,
+						&IID_IDataObject,
+						(void **)&d) == E_FAIL);
+		CHECK(sv->lpVtbl->SelectItem(sv, a, SVSI_SELECT |
+					     SVSI_FOCUSED) == S_OK);
+		CHECK(sv->lpVtbl->SelectItem(sv, gone, SVSI_SELECT) ==
+		      E_INVALIDARG);
+		/* One row shows it, selected and focused. */
+		int marked = 0;
+		for (int i = 0; list && i < 3; i++)
+			marked += send(list, LVM_GETITEMSTATE, i,
+				       LVIS_SELECTED | LVIS_FOCUSED) ==
+				  (LVIS_SELECTED | LVIS_FOCUSED);
+		CHECK_EQ(marked, 1);
+		CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_SELECTION,
+						&IID_IDataObject,
+						(void **)&d) == S_OK && d);
+		if (d) {
+			hdrop_text(d, text, sizeof(text));
+			CHECK_STR(text, "C:\\ui\\a.txt");
+			d->lpVtbl->Release(d);
+			d = NULL;
+		}
+		/* Refresh keeps it. */
+		write_file("ui/c.txt", "c");
+		CHECK(sv->lpVtbl->Refresh(sv) == S_OK);
+		if (list)
+			CHECK_EQ(send(list, LVM_GETITEMCOUNT, 0, 0), 4);
+		CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_SELECTION,
+						&IID_IDataObject,
+						(void **)&d) == S_OK && d);
+		if (d) {
+			hdrop_text(d, text, sizeof(text));
+			CHECK_STR(text, "C:\\ui\\a.txt");
+			d->lpVtbl->Release(d);
+			d = NULL;
+		}
+		CHECK(sv->lpVtbl->SelectItem(sv, NULL, SVSI_DESELECTOTHERS) ==
+		      S_OK);
+		CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_ALLVIEW,
+						&IID_IDataObject,
+						(void **)&d) == S_OK && d);
+		if (d) {
+			hdrop_text(d, text, sizeof(text));
+			CHECK(strstr(text, "C:\\ui\\c.txt") &&
+			      strstr(text, "C:\\ui\\sub"));
+			d->lpVtbl->Release(d);
+		}
+		view_rename_and_properties(sv, list);
+		IContextMenu *vm = NULL;
+		CHECK(sv->lpVtbl->GetItemObject(sv, SVGIO_BACKGROUND,
+						&IID_IContextMenu,
+						(void **)&vm) == S_OK && vm);
+		if (vm)
+			vm->lpVtbl->Release(vm);
+		CHECK(sv->lpVtbl->DestroyViewWindow(sv) == S_OK);
+		CHECK(sv->lpVtbl->GetWindow(sv, &got) == E_FAIL);
+		sv->lpVtbl->Release(sv);
+	}
+	/* The folder itself takes drops. */
+	CHECK(ui->lpVtbl->CreateViewObject(ui, NULL, &IID_IDropTarget,
+					   (void **)&dt) == S_OK && dt);
+	if (dt)
+		dt->lpVtbl->Release(dt);
+done:
+	if (ui)
+		ui->lpVtbl->Release(ui);
+	if (desk)
+		desk->lpVtbl->Release(desk);
+	ILFree(ui_pidl);
+	ILFree(a);
+	ILFree(b);
+	ILFree(sub);
+	ILFree(gone);
+	ole_uninit();
+	mod_free(u32);
+}
+
 int main(void)
 {
 	const char *tmpdir = getenv("TMPDIR");
@@ -1190,12 +2131,15 @@ int main(void)
 	test_create_directory();
 	test_file_operation();
 	test_file_info();
+	test_icons();
 	test_fixture();
 	test_known_folders();
 	test_namespace();
 	test_recycle_bin();
 	test_shell_link();
 	test_shell_link_more();
+	test_shell_link_data();
+	test_shell_ui();
 	mod_free(ole);
 
 	mod_free(k32);

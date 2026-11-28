@@ -285,6 +285,307 @@ struct IShellLinkW {
 	const IShellLinkWVtbl *lpVtbl;
 };
 
+/* Shortcut extra data (shlobj.h, shlguid.h, MS-SHLLINK 2.5). */
+#define SLDF_HAS_ID_LIST          0x00000001
+#define SLDF_HAS_LINK_INFO        0x00000002
+#define SLDF_HAS_NAME             0x00000004
+#define SLDF_HAS_RELPATH          0x00000008
+#define SLDF_HAS_WORKINGDIR       0x00000010
+#define SLDF_HAS_ARGS             0x00000020
+#define SLDF_HAS_ICONLOCATION     0x00000040
+#define SLDF_UNICODE              0x00000080
+#define SLDF_FORCE_NO_LINKINFO    0x00000100
+#define SLDF_HAS_EXP_SZ           0x00000200
+#define SLDF_RUN_IN_SEPARATE      0x00000400
+#define SLDF_HAS_DARWINID         0x00001000
+#define SLDF_RUNAS_USER           0x00002000
+#define SLDF_HAS_EXP_ICON_SZ      0x00004000
+#define SLDF_NO_PIDL_ALIAS        0x00008000
+#define SLDF_FORCE_UNCNAME        0x00010000
+#define SLDF_RUN_WITH_SHIMLAYER   0x00020000
+
+#define EXP_SZ_LINK_SIG           0xA0000001
+#define NT_CONSOLE_PROPS_SIG      0xA0000002
+#define EXP_TRACKER_SIG           0xA0000003
+#define NT_FE_CONSOLE_PROPS_SIG   0xA0000004
+#define EXP_SPECIAL_FOLDER_SIG    0xA0000005
+#define EXP_DARWIN_ID_SIG         0xA0000006
+#define EXP_SZ_ICON_SIG           0xA0000007
+#define EXP_SHIM_SIG              0xA0000008
+#define EXP_PROPERTYSTORAGE_SIG   0xA0000009
+#define EXP_KNOWN_FOLDER_SIG      0xA000000B
+#define EXP_VISTA_ID_LIST_SIG     0xA000000C
+
+typedef struct tagDATABLOCKHEADER {
+	DWORD cbSize;
+	DWORD dwSignature;
+} DATABLOCK_HEADER, *LPDATABLOCK_HEADER, *LPDBLIST;
+
+typedef struct {
+	DATABLOCK_HEADER dbh;
+	CHAR szTarget[MAX_PATH];
+	WCHAR swzTarget[MAX_PATH];
+} EXP_SZ_LINK, *LPEXP_SZ_LINK;
+
+typedef struct {
+	DATABLOCK_HEADER dbh;
+	CHAR szDarwinID[MAX_PATH];
+	WCHAR szwDarwinID[MAX_PATH];
+} EXP_DARWIN_LINK, *LPEXP_DARWIN_LINK;
+
+typedef struct {
+	DWORD cbSize;
+	DWORD dwSignature;
+	DWORD idSpecialFolder;
+	DWORD cbOffset;
+} EXP_SPECIAL_FOLDER, *LPEXP_SPECIAL_FOLDER;
+
+typedef struct {
+	DATABLOCK_HEADER dbh;
+	WORD wFillAttribute;
+	WORD wPopupFillAttribute;
+	COORD dwScreenBufferSize;
+	COORD dwWindowSize;
+	COORD dwWindowOrigin;
+	DWORD nFont;
+	DWORD nInputBufferSize;
+	COORD dwFontSize;
+	UINT uFontFamily;
+	UINT uFontWeight;
+	WCHAR FaceName[32];
+	UINT uCursorSize;
+	BOOL bFullScreen;
+	BOOL bQuickEdit;
+	BOOL bInsertMode;
+	BOOL bAutoPosition;
+	UINT uHistoryBufferSize;
+	UINT uNumberOfHistoryBuffers;
+	BOOL bHistoryNoDup;
+	COLORREF ColorTable[16];
+} NT_CONSOLE_PROPS, *LPNT_CONSOLE_PROPS;
+
+typedef struct {
+	DATABLOCK_HEADER dbh;
+	UINT uCodePage;
+} NT_FE_CONSOLE_PROPS, *LPNT_FE_CONSOLE_PROPS;
+
+typedef struct IShellLinkDataList IShellLinkDataList;
+typedef struct IShellLinkDataListVtbl {
+	HRESULT (WINAPI *QueryInterface)(IShellLinkDataList *This, REFIID riid,
+					 void **ppv);
+	ULONG (WINAPI *AddRef)(IShellLinkDataList *This);
+	ULONG (WINAPI *Release)(IShellLinkDataList *This);
+	HRESULT (WINAPI *AddDataBlock)(IShellLinkDataList *This, void *block);
+	HRESULT (WINAPI *CopyDataBlock)(IShellLinkDataList *This, DWORD sig,
+					void **block);
+	HRESULT (WINAPI *RemoveDataBlock)(IShellLinkDataList *This, DWORD sig);
+	HRESULT (WINAPI *GetFlags)(IShellLinkDataList *This, DWORD *flags);
+	HRESULT (WINAPI *SetFlags)(IShellLinkDataList *This, DWORD flags);
+} IShellLinkDataListVtbl;
+struct IShellLinkDataList {
+	const IShellLinkDataListVtbl *lpVtbl;
+};
+
+/* Dropped files and data objects (shlobj.h). */
+typedef struct _DROPFILES {
+	DWORD pFiles;		/* offset of the file list */
+	POINT pt;
+	BOOL fNC;
+	BOOL fWide;
+} DROPFILES, *LPDROPFILES;
+
+/* "Shell IDList Array": the parent's ID list, then each item's. */
+typedef struct _IDA {
+	UINT cidl;
+	UINT aoffset[1];
+} CIDA, *LPIDA;
+
+/* Context menus (shobjidl.h). */
+#define CMF_NORMAL         0x00000000
+#define CMF_DEFAULTONLY    0x00000001
+#define CMF_VERBSONLY      0x00000002
+#define CMF_EXPLORE        0x00000004
+#define CMF_NOVERBS        0x00000008
+#define CMF_CANRENAME      0x00000010
+#define CMF_NODEFAULT      0x00000020
+#define CMF_INCLUDESTATIC  0x00000040
+#define CMF_EXTENDEDVERBS  0x00000100
+
+#define GCS_VERBA          0x00000000
+#define GCS_HELPTEXTA      0x00000001
+#define GCS_VALIDATEA      0x00000002
+#define GCS_VERBW          0x00000004
+#define GCS_HELPTEXTW      0x00000005
+#define GCS_VALIDATEW      0x00000006
+#define GCS_UNICODE        0x00000004
+
+#define CMIC_MASK_HOTKEY        0x00000020
+#define CMIC_MASK_ICON          0x00000010
+#define CMIC_MASK_FLAG_NO_UI    0x00000400
+#define CMIC_MASK_UNICODE       0x00004000
+#define CMIC_MASK_NO_CONSOLE    0x00008000
+#define CMIC_MASK_SHIFT_DOWN    0x10000000
+#define CMIC_MASK_PTINVOKE      0x20000000
+#define CMIC_MASK_CONTROL_DOWN  0x40000000
+
+typedef struct _CMINVOKECOMMANDINFO {
+	DWORD cbSize;
+	DWORD fMask;
+	HWND hwnd;
+	LPCSTR lpVerb;
+	LPCSTR lpParameters;
+	LPCSTR lpDirectory;
+	int nShow;
+	DWORD dwHotKey;
+	HANDLE hIcon;
+} CMINVOKECOMMANDINFO, *LPCMINVOKECOMMANDINFO;
+
+typedef struct _CMInvokeCommandInfoEx {
+	DWORD cbSize;
+	DWORD fMask;
+	HWND hwnd;
+	LPCSTR lpVerb;
+	LPCSTR lpParameters;
+	LPCSTR lpDirectory;
+	int nShow;
+	DWORD dwHotKey;
+	HANDLE hIcon;
+	LPCSTR lpTitle;
+	LPCWSTR lpVerbW;
+	LPCWSTR lpParametersW;
+	LPCWSTR lpDirectoryW;
+	LPCWSTR lpTitleW;
+	POINT ptInvoke;
+} CMINVOKECOMMANDINFOEX, *LPCMINVOKECOMMANDINFOEX;
+
+typedef struct IContextMenu IContextMenu;
+typedef struct IContextMenuVtbl {
+	HRESULT (WINAPI *QueryInterface)(IContextMenu *This, REFIID riid,
+					 void **ppv);
+	ULONG (WINAPI *AddRef)(IContextMenu *This);
+	ULONG (WINAPI *Release)(IContextMenu *This);
+	HRESULT (WINAPI *QueryContextMenu)(IContextMenu *This, HMENU menu,
+					   UINT index, UINT first, UINT last,
+					   UINT flags);
+	HRESULT (WINAPI *InvokeCommand)(IContextMenu *This,
+					LPCMINVOKECOMMANDINFO info);
+	HRESULT (WINAPI *GetCommandString)(IContextMenu *This, UINT_PTR cmd,
+					   UINT type, UINT *reserved,
+					   LPSTR name, UINT cch);
+} IContextMenuVtbl;
+struct IContextMenu {
+	const IContextMenuVtbl *lpVtbl;
+};
+
+/* Icons (shlobj.h). */
+#define GIL_OPENICON     0x0001
+#define GIL_FORSHELL     0x0002
+#define GIL_ASYNC        0x0020
+#define GIL_DEFAULTICON  0x0040
+#define GIL_FORSHORTCUT  0x0080
+#define GIL_SIMULATEDOC  0x0001
+#define GIL_PERINSTANCE  0x0002
+#define GIL_PERCLASS     0x0004
+#define GIL_NOTFILENAME  0x0008
+#define GIL_DONTCACHE    0x0010
+
+typedef struct IExtractIconA IExtractIconA;
+typedef struct IExtractIconAVtbl {
+	HRESULT (WINAPI *QueryInterface)(IExtractIconA *This, REFIID riid,
+					 void **ppv);
+	ULONG (WINAPI *AddRef)(IExtractIconA *This);
+	ULONG (WINAPI *Release)(IExtractIconA *This);
+	HRESULT (WINAPI *GetIconLocation)(IExtractIconA *This, UINT flags,
+					  LPSTR file, UINT cch, int *index,
+					  UINT *out_flags);
+	HRESULT (WINAPI *Extract)(IExtractIconA *This, LPCSTR file,
+				  UINT index, HICON *large, HICON *small,
+				  UINT size);
+} IExtractIconAVtbl;
+struct IExtractIconA {
+	const IExtractIconAVtbl *lpVtbl;
+};
+
+typedef struct IExtractIconW IExtractIconW;
+typedef struct IExtractIconWVtbl {
+	HRESULT (WINAPI *QueryInterface)(IExtractIconW *This, REFIID riid,
+					 void **ppv);
+	ULONG (WINAPI *AddRef)(IExtractIconW *This);
+	ULONG (WINAPI *Release)(IExtractIconW *This);
+	HRESULT (WINAPI *GetIconLocation)(IExtractIconW *This, UINT flags,
+					  LPWSTR file, UINT cch, int *index,
+					  UINT *out_flags);
+	HRESULT (WINAPI *Extract)(IExtractIconW *This, LPCWSTR file,
+				  UINT index, HICON *large, HICON *small,
+				  UINT size);
+} IExtractIconWVtbl;
+struct IExtractIconW {
+	const IExtractIconWVtbl *lpVtbl;
+};
+
+/* Shell views (shobjidl.h). */
+#define FVM_ICON         1
+#define FVM_SMALLICON    2
+#define FVM_LIST         3
+#define FVM_DETAILS      4
+
+#define SVSI_DESELECT       0x00000000
+#define SVSI_SELECT         0x00000001
+#define SVSI_EDIT           0x00000003
+#define SVSI_DESELECTOTHERS 0x00000004
+#define SVSI_ENSUREVISIBLE  0x00000008
+#define SVSI_FOCUSED        0x00000010
+
+#define SVGIO_BACKGROUND    0x00000000
+#define SVGIO_SELECTION     0x00000001
+#define SVGIO_ALLVIEW       0x00000002
+#define SVGIO_TYPE_MASK     0x0000000f
+
+#define SVUIA_DEACTIVATE        0
+#define SVUIA_ACTIVATE_NOFOCUS  1
+#define SVUIA_ACTIVATE_FOCUS    2
+
+typedef struct {
+	UINT ViewMode;
+	UINT fFlags;
+} FOLDERSETTINGS, *LPFOLDERSETTINGS;
+typedef const FOLDERSETTINGS *LPCFOLDERSETTINGS;
+
+typedef struct IShellBrowser IShellBrowser;
+typedef BOOL (CALLBACK *LPFNADDPROPSHEETPAGE)(HANDLE page, LPARAM lp);
+
+typedef struct IShellView IShellView;
+typedef struct IShellViewVtbl {
+	HRESULT (WINAPI *QueryInterface)(IShellView *This, REFIID riid,
+					 void **ppv);
+	ULONG (WINAPI *AddRef)(IShellView *This);
+	ULONG (WINAPI *Release)(IShellView *This);
+	HRESULT (WINAPI *GetWindow)(IShellView *This, HWND *hwnd);
+	HRESULT (WINAPI *ContextSensitiveHelp)(IShellView *This, BOOL enter);
+	HRESULT (WINAPI *TranslateAccelerator)(IShellView *This, MSG *msg);
+	HRESULT (WINAPI *EnableModeless)(IShellView *This, BOOL enable);
+	HRESULT (WINAPI *UIActivate)(IShellView *This, UINT state);
+	HRESULT (WINAPI *Refresh)(IShellView *This);
+	HRESULT (WINAPI *CreateViewWindow)(IShellView *This, IShellView *prev,
+					   LPCFOLDERSETTINGS fs,
+					   IShellBrowser *browser, RECT *rc,
+					   HWND *hwnd);
+	HRESULT (WINAPI *DestroyViewWindow)(IShellView *This);
+	HRESULT (WINAPI *GetCurrentInfo)(IShellView *This,
+					 LPFOLDERSETTINGS fs);
+	HRESULT (WINAPI *AddPropertySheetPages)(IShellView *This, DWORD res,
+						LPFNADDPROPSHEETPAGE fn,
+						LPARAM lp);
+	HRESULT (WINAPI *SaveViewState)(IShellView *This);
+	HRESULT (WINAPI *SelectItem)(IShellView *This, LPCITEMIDLIST pidl,
+				     UINT flags);
+	HRESULT (WINAPI *GetItemObject)(IShellView *This, UINT item,
+					REFIID riid, void **ppv);
+} IShellViewVtbl;
+struct IShellView {
+	const IShellViewVtbl *lpVtbl;
+};
+
 /* The Recycle Bin. */
 #define SHERB_NOCONFIRMATION 0x1
 #define SHERB_NOPROGRESSUI   0x2
@@ -313,6 +614,18 @@ typedef const KNOWNFOLDERID *REFKNOWNFOLDERID;
 #define KF_FLAG_CREATE      0x00008000
 
 #define VFW_SHLOBJ_GUIDS(G) \
+	G(IID_IContextMenu, 0x000214e4, 0x0000, 0x0000, \
+	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
+	G(IID_IExtractIconA, 0x000214eb, 0x0000, 0x0000, \
+	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
+	G(IID_IExtractIconW, 0x000214fa, 0x0000, 0x0000, \
+	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
+	G(IID_IShellView, 0x000214e3, 0x0000, 0x0000, \
+	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
+	G(IID_IOleWindow, 0x00000114, 0x0000, 0x0000, \
+	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
+	G(IID_IShellLinkDataList, 0x45e2b4ae, 0xb1c3, 0x11d0, \
+	  0xb9, 0x2f, 0x00, 0xa0, 0xc9, 0x03, 0x12, 0xe1) \
 	G(IID_IShellFolder, 0x000214e6, 0x0000, 0x0000, \
 	  0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) \
 	G(IID_IEnumIDList, 0x000214f2, 0x0000, 0x0000, \

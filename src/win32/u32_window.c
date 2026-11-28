@@ -14,8 +14,9 @@
  * switch threads). Messages carrying text are converted between ANSI and
  * UTF-16 when the sender and the procedure disagree, as on Windows.
  *
- * Dialog boxes can't be shown: DialogBox* and CreateDialog* fail, saying
- * so on stderr.
+ * Each thread has a focus window: SetFocus sends WM_KILLFOCUS and
+ * WM_SETFOCUS as on Windows. Dialogs and the standard controls are in
+ * u32_dialog.c.
  *
  * One lock guards everything here; it is never held while a window, timer
  * or enumeration procedure runs, so those may call back in freely.
@@ -148,6 +149,7 @@ static UINT_PTR next_timer_id = 1;
 static pthread_key_t queue_key;
 static __thread struct sent *in_send;	/* being handled on this thread */
 static __thread struct sent *waiting;	/* sent by this thread, awaited */
+static __thread HWND focus;		/* this thread's focus window */
 
 static void queue_thread_end(void *arg);
 static struct queue *queue_self(void);
@@ -348,30 +350,47 @@ out:
 	return atom;
 }
 
-/* The system classes a codec might create a hidden window of. */
-static void register_system_classes(void)
+/* The system classes: the dialog class and the standard controls. */
+static void register_system_classes_once(void)
 {
-	static const char *const names[] = {
-		"STATIC", "BUTTON", "EDIT", "#32770", "#32769", "Message",
+	static const struct {
+		const char *name;
+		WNDPROC proc;
+		int extra;
+	} classes_[] = {
+		{ "STATIC", user_static_proc, USER_CONTROL_EXTRA },
+		{ "BUTTON", user_button_proc, USER_CONTROL_EXTRA },
+		{ "EDIT", user_edit_proc, USER_CONTROL_EXTRA },
+		{ "LISTBOX", user_listbox_proc, USER_CONTROL_EXTRA },
+		{ "COMBOBOX", user_combobox_proc, USER_CONTROL_EXTRA },
+		{ "COMBOLBOX", user_listbox_proc, USER_CONTROL_EXTRA },
+		{ "SCROLLBAR", user_DefWindowProcW, 0 },
+		{ "#32770", user_DefDlgProcW, DLGWINDOWEXTRA },
+		{ "#32769", user_DefWindowProcW, 0 },
+		{ "Message", user_DefWindowProcW, 0 },
 	};
-	static int done;
-
-	if (__atomic_exchange_n(&done, 1, __ATOMIC_SEQ_CST))
-		return;
-	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+	for (size_t i = 0; i < sizeof(classes_) / sizeof(classes_[0]); i++) {
 		WCHAR w[16];
 		WNDCLASSEXW wc;
 		size_t j = 0;
-		for (; names[i][j]; j++)
-			w[j] = names[i][j];
+		for (; classes_[i].name[j]; j++)
+			w[j] = classes_[i].name[j];
 		w[j] = 0;
 		memset(&wc, 0, sizeof(wc));
 		wc.cbSize = sizeof(wc);
-		wc.lpfnWndProc = user_DefWindowProcW;
+		wc.style = CS_GLOBALCLASS;
+		wc.lpfnWndProc = classes_[i].proc;
 		wc.lpszClassName = w;
-		wc.cbWndExtra = !strcmp(names[i], "#32770") ? 30 : 0;
+		wc.cbWndExtra = classes_[i].extra;
 		register_class(&wc, 1);
 	}
+}
+
+/* Every caller returns only once all of them are registered. */
+static void register_system_classes(void)
+{
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, register_system_classes_once);
 }
 
 static void class_from_a(const WNDCLASSEXA *a, WNDCLASSEXW *w, WCHAR **f1,
@@ -688,6 +707,25 @@ static void convert_cs(const void *in, int to_unicode, struct cs_conv *out)
 }
 
 /*
+ * Whether a list or combo box message's lParam is an owner-drawn item's
+ * data, not a string: an owner-drawn box without LBS_/CBS_HASSTRINGS.
+ */
+static int item_data(HWND hwnd, UINT msg)
+{
+	enter();
+	struct window *w = get(hwnd);
+	DWORD style = w ? w->style : 0;
+	leave();
+	if (msg >= LB_ADDSTRING && msg <= LB_FINDSTRINGEXACT)
+		return (style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+		       !(style & LBS_HASSTRINGS);
+	if (msg >= CB_GETEDITSEL && msg <= CB_FINDSTRINGEXACT)
+		return (style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) &&
+		       !(style & CBS_HASSTRINGS);
+	return 0;
+}
+
+/*
  * Calls a window procedure expecting proc_unicode messages with a message
  * from a unicode (or ANSI) sender, converting text where they differ.
  */
@@ -739,8 +777,13 @@ static LRESULT call_proc(WNDPROC proc, int proc_unicode, HWND hwnd, UINT msg,
 		free(w);
 		return r;
 	}
+	case LB_GETTEXT:
+	case LB_GETTEXTLEN:
 	case CB_GETLBTEXT:
 	case CB_GETLBTEXTLEN: {
+		/* Owner-drawn items without strings are their data. */
+		if (item_data(hwnd, msg))
+			return proc(hwnd, msg, wp, lp);
 		/* A list item's text, in the procedure's charset, then in
 		 * the sender's, with the length in the sender's units. A
 		 * built-in control hands over one snapshot of the text
@@ -757,13 +800,16 @@ static LRESULT call_proc(WNDPROC proc, int proc_unicode, HWND hwnd, UINT msg,
 			buf = q.text;	/* always wide */
 			text = buf;
 		} else {
-			LRESULT n = proc(hwnd, CB_GETLBTEXTLEN, wp, 0);
+			int lb = msg == LB_GETTEXT || msg == LB_GETTEXTLEN;
+			LRESULT n = proc(hwnd, lb ? LB_GETTEXTLEN : CB_GETLBTEXTLEN,
+					 wp, 0);
 			if (n < 0)
 				return n;
 			buf = calloc((size_t)n + 1, sizeof(WCHAR));
 			if (!buf)
 				return CB_ERR;
-			r = proc(hwnd, CB_GETLBTEXT, wp, (LPARAM)buf);
+			r = proc(hwnd, lb ? LB_GETTEXT : CB_GETLBTEXT, wp,
+				 (LPARAM)buf);
 			if (r < 0)
 				return free(buf), r;
 			text = buf;
@@ -780,15 +826,24 @@ static LRESULT call_proc(WNDPROC proc, int proc_unicode, HWND hwnd, UINT msg,
 					      NULL);
 			len = k > 0 ? k - 1 : 0;
 		}
-		if (msg == CB_GETLBTEXT && lp)
+		if ((msg == CB_GETLBTEXT || msg == LB_GETTEXT) && lp)
 			len = copy_text(text, (void *)lp, len + 1, unicode);
 		free(f);
 		free(buf);
 		return len;
 	}
 	case CB_FINDSTRING:
-	case CB_FINDSTRINGEXACT: {
-		if (!lp || IS_INTRESOURCE(lp))
+	case CB_FINDSTRINGEXACT:
+	case CB_ADDSTRING:
+	case CB_INSERTSTRING:
+	case CB_SELECTSTRING:
+	case LB_ADDSTRING:
+	case LB_INSERTSTRING:
+	case LB_FINDSTRING:
+	case LB_FINDSTRINGEXACT:
+	case LB_SELECTSTRING:
+	case EM_REPLACESEL: {
+		if (!lp || IS_INTRESOURCE(lp) || item_data(hwnd, msg))
 			return proc(hwnd, msg, wp, lp);
 		void *s;
 		if (proc_unicode) {
@@ -1019,6 +1074,8 @@ BOOL WINAPI user_DestroyWindow(HWND hwnd)
 		return ok;
 
 	user_clipboard_owner_destroyed(hwnd);
+	if (focus == hwnd)
+		focus = NULL;
 	send(hwnd, WM_DESTROY, 0, 0, 1);
 	for (size_t i = 0; i < n; i++)
 		user_DestroyWindow(kids[i]);
@@ -1828,6 +1885,136 @@ WINFN(BOOL) user_EnumChildWindows(HWND parent, WNDENUMPROC proc, LPARAM lp)
 	return TRUE;
 }
 
+/*
+ * The window tree in z-order. Siblings are kept in creation order, the
+ * first created on top: where Windows puts children (so tab order is
+ * creation order), and with nothing drawn, near enough for top-level
+ * windows too.
+ */
+static int is_sibling_of(const struct window *w, const void *arg)
+{
+	const struct window *of = arg;
+	return w->parent == of->parent && w->handle != DESKTOP_HANDLE &&
+	       !(w->flags & MESSAGE_ONLY);
+}
+
+static HWND first_child(HWND parent)
+{
+	HWND want = parent == DESKTOP_HANDLE ? NULL : parent;
+	for (size_t i = 0; i < nwins; i++)
+		if (wins[i]->parent == want &&
+		    wins[i]->handle != DESKTOP_HANDLE &&
+		    !(wins[i]->flags & MESSAGE_ONLY))
+			return wins[i]->handle;
+	return NULL;
+}
+
+WINFN(HWND) user_GetWindow(HWND hwnd, UINT command)
+{
+	HWND r = NULL;
+
+	enter();
+	struct window *w = get(hwnd);
+	if (!w) {
+		leave();
+		return NULL;
+	}
+	switch (command) {
+	case 0:		/* GW_HWNDFIRST */
+	case 1:		/* GW_HWNDLAST */
+	case 2:		/* GW_HWNDNEXT */
+	case 3: {	/* GW_HWNDPREV */
+		int at = -1, n = 0;
+		HWND *sib = malloc((nwins + 1) * sizeof(*sib));
+		for (size_t i = 0; sib && i < nwins; i++) {
+			if (!is_sibling_of(wins[i], w))
+				continue;
+			if (wins[i] == w)
+				at = n;
+			sib[n++] = wins[i]->handle;
+		}
+		if (sib && n && at >= 0) {
+			if (command == 0)
+				r = sib[0];
+			else if (command == 1)
+				r = sib[n - 1];
+			else if (command == 2)
+				r = at + 1 < n ? sib[at + 1] : NULL;
+			else
+				r = at > 0 ? sib[at - 1] : NULL;
+		}
+		free(sib);
+		break;
+	}
+	case 4:		/* GW_OWNER */
+		r = w->owner;
+		break;
+	case 5:		/* GW_CHILD */
+		r = first_child(hwnd);
+		break;
+	case 6:		/* GW_ENABLEDPOPUP */
+		for (size_t i = 0; i < nwins && !r; i++)
+			if (wins[i]->owner == hwnd &&
+			    (wins[i]->style & WS_POPUP) &&
+			    (wins[i]->style & WS_VISIBLE) &&
+			    !(wins[i]->style & WS_DISABLED))
+				r = wins[i]->handle;
+		if (!r)
+			r = hwnd;	/* none: the window itself */
+		break;
+	default:
+		win_set_error(ERROR_INVALID_PARAMETER);
+		break;
+	}
+	leave();
+	return r;
+}
+
+/* The visible window at a screen point: the topmost of parent's
+ * children holding it, then the deepest of its own. */
+static struct window *hit(HWND parent, POINT pt)
+{
+	for (size_t i = 0; i < nwins; i++) {
+		struct window *w = wins[i];
+		if (w->parent != parent || w->handle == DESKTOP_HANDLE ||
+		    (w->flags & MESSAGE_ONLY) || !(w->style & WS_VISIBLE) ||
+		    (w->style & WS_DISABLED))
+			continue;
+		POINT o = origin(w);
+		if (pt.x < o.x || pt.y < o.y ||
+		    pt.x >= o.x + w->rect.right - w->rect.left ||
+		    pt.y >= o.y + w->rect.bottom - w->rect.top)
+			continue;
+		struct window *in = hit(w->handle, pt);
+		return in ? in : w;
+	}
+	return NULL;
+}
+
+WINFN(HWND) user_WindowFromPoint(POINT pt)
+{
+	enter();
+	struct window *w = hit(NULL, pt);
+	HWND r = w ? w->handle : NULL;
+	leave();
+	return r;
+}
+
+/* The child on top, of hwnd or (NULL) of the desktop. */
+WINFN(HWND) user_GetTopWindow(HWND hwnd)
+{
+	HWND r;
+
+	enter();
+	if (hwnd && !get(hwnd)) {
+		leave();
+		return NULL;
+	}
+	r = first_child(hwnd ? hwnd : DESKTOP_HANDLE);
+	leave();
+	return r;
+}
+
 static HWND find_window(const WCHAR *cls, const WCHAR *title)
 {
 	HWND h = NULL;
@@ -1869,9 +2056,43 @@ WINFN(HWND) user_FindWindowA(LPCSTR cls, LPCSTR title)
 WINFN(HWND) user_GetDesktopWindow(void) { return user_desktop(); }
 WINFN(HWND) user_GetActiveWindow(void) { return NULL; }
 WINFN(HWND) user_GetForegroundWindow(void) { return NULL; }
-WINFN(HWND) user_GetFocus(void) { return NULL; }
+WINFN(HWND) user_GetFocus(void)
+{
+	if (focus && !user_is_window(focus))
+		focus = NULL;
+	return focus;
+}
 WINFN(HWND) user_GetCapture(void) { return NULL; }
-WINFN(HWND) user_SetFocus(HWND hwnd) { return NULL; }
+WINFN(HWND) user_SetFocus(HWND hwnd)
+{
+	HWND old = user_GetFocus();
+
+	if (hwnd && !user_is_window(hwnd)) {
+		win_set_error(ERROR_INVALID_WINDOW_HANDLE);
+		return NULL;
+	}
+	/* Focus is per thread: another thread's window, or a disabled
+	 * one, can't take this thread's. */
+	if (hwnd) {
+		enter();
+		struct window *w = get(hwnd);
+		int other = w && w->tid != thread_current_id();
+		int disabled = w && (w->style & WS_DISABLED);
+		leave();
+		if (other || disabled) {
+			win_set_error(ERROR_INVALID_PARAMETER);
+			return NULL;
+		}
+	}
+	if (hwnd == old)
+		return old;
+	focus = hwnd;
+	if (old)
+		send(old, WM_KILLFOCUS, (WPARAM)hwnd, 0, 1);
+	if (hwnd && focus == hwnd)
+		send(hwnd, WM_SETFOCUS, (WPARAM)old, 0, 1);
+	return old;
+}
 WINFN(HWND) user_SetActiveWindow(HWND hwnd) { return NULL; }
 WINFN(HWND) user_SetCapture(HWND hwnd) { return NULL; }
 WINFN(BOOL) user_ReleaseCapture(void) { return TRUE; }
@@ -2930,81 +3151,6 @@ WINFN(BOOL) user_KillTimer(HWND hwnd, UINT_PTR id)
 	return ok;
 }
 
-/* Dialogs: there is no GUI to show them on. */
-
-static void no_dialog(const char *fn)
-{
-	vfw_warn("%s: a DLL tried to open a dialog box, but there is no GUI; "
-		 "it fails", fn);
-	win_set_error(ERROR_CALL_NOT_IMPLEMENTED);
-}
-
-WINFN(INT_PTR) user_DialogBoxParamA(HINSTANCE inst, LPCSTR tmpl, HWND parent,
-				    DLGPROC proc, LPARAM param)
-{
-	no_dialog("DialogBoxParamA");
-	return -1;
-}
-
-WINFN(INT_PTR) user_DialogBoxParamW(HINSTANCE inst, LPCWSTR tmpl, HWND parent,
-				    DLGPROC proc, LPARAM param)
-{
-	no_dialog("DialogBoxParamW");
-	return -1;
-}
-
-WINFN(INT_PTR) user_DialogBoxIndirectParamA(HINSTANCE inst, const void *tmpl,
-					    HWND parent, DLGPROC proc,
-					    LPARAM param)
-{
-	no_dialog("DialogBoxIndirectParamA");
-	return -1;
-}
-
-WINFN(INT_PTR) user_DialogBoxIndirectParamW(HINSTANCE inst, const void *tmpl,
-					    HWND parent, DLGPROC proc,
-					    LPARAM param)
-{
-	no_dialog("DialogBoxIndirectParamW");
-	return -1;
-}
-
-WINFN(HWND) user_CreateDialogParamA(HINSTANCE inst, LPCSTR tmpl, HWND parent,
-				    DLGPROC proc, LPARAM param)
-{
-	no_dialog("CreateDialogParamA");
-	return NULL;
-}
-
-WINFN(HWND) user_CreateDialogParamW(HINSTANCE inst, LPCWSTR tmpl, HWND parent,
-				    DLGPROC proc, LPARAM param)
-{
-	no_dialog("CreateDialogParamW");
-	return NULL;
-}
-
-WINFN(HWND) user_CreateDialogIndirectParamA(HINSTANCE inst, const void *tmpl,
-					    HWND parent, DLGPROC proc,
-					    LPARAM param)
-{
-	no_dialog("CreateDialogIndirectParamA");
-	return NULL;
-}
-
-WINFN(HWND) user_CreateDialogIndirectParamW(HINSTANCE inst, const void *tmpl,
-					    HWND parent, DLGPROC proc,
-					    LPARAM param)
-{
-	no_dialog("CreateDialogIndirectParamW");
-	return NULL;
-}
-
-WINFN(BOOL) user_EndDialog(HWND hwnd, INT_PTR result)
-{
-	win_set_error(ERROR_INVALID_WINDOW_HANDLE);
-	return FALSE;
-}
-
 /* Dialog items: the child windows with a given id. */
 
 WINFN(HWND) user_GetDlgItem(HWND hwnd, int id)
@@ -3117,30 +3263,23 @@ const struct builtin_export u32_window_exports[] = {
 	E(CallWindowProcW),
 	E(CheckDlgButton),
 	E(ClientToScreen),
-	E(CreateDialogIndirectParamA),
-	E(CreateDialogIndirectParamW),
-	E(CreateDialogParamA),
-	E(CreateDialogParamW),
 	E(CreateWindowExA),
 	E(CreateWindowExW),
 	E(DefWindowProcA),
 	E(DefWindowProcW),
 	E(DestroyWindow),
-	E(DialogBoxIndirectParamA),
-	E(DialogBoxIndirectParamW),
-	E(DialogBoxParamA),
-	E(DialogBoxParamW),
 	E(DispatchMessageA),
 	E(DispatchMessageW),
 	E(EnableScrollBar),
 	E(EnableWindow),
-	E(EndDialog),
 	E(EnumChildWindows),
 	E(EnumThreadWindows),
 	E(EnumWindows),
 	E(FindWindowA),
 	E(FindWindowW),
 	E(GetActiveWindow),
+	E(GetTopWindow),
+	E(GetWindow),
 	E(GetCapture),
 	E(GetClassInfoA),
 	E(GetClassInfoExA),
@@ -3217,6 +3356,7 @@ const struct builtin_export u32_window_exports[] = {
 	E(RemovePropW),
 	E(ReplyMessage),
 	E(ScreenToClient),
+	E(WindowFromPoint),
 	E(SendDlgItemMessageA),
 	E(SendDlgItemMessageW),
 	E(SendMessageA),

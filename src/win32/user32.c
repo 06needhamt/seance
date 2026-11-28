@@ -440,16 +440,31 @@ WINFN(int) user_GetKeyboardLayoutList(int n, HANDLE *list)
 	return 1;
 }
 
+/* The cursor: in the middle of the screen until moved, kept on it. */
+static int cursor_x = USER_SCREEN_WIDTH / 2, cursor_y = USER_SCREEN_HEIGHT / 2;
+static pthread_mutex_t cursor_lock = PTHREAD_MUTEX_INITIALIZER;	/* one point */
+
 WINFN(BOOL) user_GetCursorPos(LPPOINT pt)
 {
 	if (!pt)
 		return FALSE;
-	pt->x = USER_SCREEN_WIDTH / 2;
-	pt->y = USER_SCREEN_HEIGHT / 2;
+	pthread_mutex_lock(&cursor_lock);
+	pt->x = cursor_x;
+	pt->y = cursor_y;
+	pthread_mutex_unlock(&cursor_lock);
 	return TRUE;
 }
 
-WINFN(BOOL) user_SetCursorPos(int x, int y) { return TRUE; }
+WINFN(BOOL) user_SetCursorPos(int x, int y)
+{
+	x = x < 0 ? 0 : x >= USER_SCREEN_WIDTH ? USER_SCREEN_WIDTH - 1 : x;
+	y = y < 0 ? 0 : y >= USER_SCREEN_HEIGHT ? USER_SCREEN_HEIGHT - 1 : y;
+	pthread_mutex_lock(&cursor_lock);
+	cursor_x = x;
+	cursor_y = y;
+	pthread_mutex_unlock(&cursor_lock);
+	return TRUE;
+}
 WINFN(BOOL) user_ClipCursor(const RECT *rc) { return TRUE; }
 WINFN(UINT) user_GetDoubleClickTime(void) { return 500; }
 
@@ -1500,9 +1515,11 @@ static const struct builtin_export exports[] = {
 extern const struct builtin_export u32_window_exports[];
 extern const struct builtin_export u32_string_exports[];
 extern const struct builtin_export u32_legacy_exports[];
+extern const struct builtin_export u32_dialog_exports[];
 
 static const struct builtin_export *const tables[] = {
-	exports, u32_window_exports, u32_string_exports, u32_legacy_exports, NULL
+	exports, u32_window_exports, u32_string_exports, u32_legacy_exports,
+	u32_dialog_exports, NULL
 };
 
 const struct builtin_dll builtin_user32 = { "user32.dll", NULL, tables, 0 };
