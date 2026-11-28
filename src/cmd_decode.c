@@ -1232,13 +1232,9 @@ int cmd_decode(int argc, char **argv)
 			fprintf(stderr, "seance: %s\n", vfw_error());
 			goto done;
 		}
-		/*
-		 * The bytes of state used, or an ICERR_* if refused; many
-		 * codecs answer ICERR_OK (0) on success instead of a count.
-		 */
-		LRESULT used = ic_send(codec.hic, ICM_SETSTATE, (DWORD_PTR)state,
-				       (DWORD_PTR)n);
-		if (used < 0) {
+		/* The bytes of state used; 0 or an ICERR_* if refused. */
+		LRESULT used = ic_set_state(codec.hic, state, n);
+		if (used <= 0) {
 			fprintf(stderr, "seance: %s: the codec refused this state "
 				"(ICM_SETSTATE: %s)\n", state_path, icerr_name(used, err));
 			goto done;

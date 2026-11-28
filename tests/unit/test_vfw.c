@@ -1263,6 +1263,52 @@ static void test_probe_cli(const char *codec)
 
 static char seq_avi[4200];
 
+/*
+ * A codec that answers ICM_SETSTATE and ICM_GETSTATE with ICERR_OK (0), as
+ * some do, instead of the bytes used; it takes only 4-byte states.
+ */
+static DWORD ok_state = 7;
+
+static LRESULT WINAPI ok_state_proc(DWORD_PTR id, HDRVR h, UINT msg,
+				    LPARAM l1, LPARAM l2)
+{
+	switch (msg) {
+	case DRV_LOAD: case DRV_ENABLE: case DRV_DISABLE: case DRV_FREE:
+	case DRV_CLOSE: case DRV_OPEN:
+		return 1;
+	case ICM_GETSTATE:
+		if (!l1)
+			return sizeof(ok_state);
+		if ((DWORD)l2 < sizeof(ok_state))
+			return ICERR_BADSIZE;
+		*(DWORD *)l1 = ok_state;
+		return ICERR_OK;	/* rushdll.dll does this too */
+	case ICM_SETSTATE:
+		if (l1 && (DWORD)l2 == sizeof(ok_state))
+			ok_state = *(const DWORD *)l1;
+		return ICERR_OK;
+	}
+	return ICERR_UNSUPPORTED;
+}
+
+static void test_set_state(void)
+{
+	HIC hic = ic_open_function(ICTYPE_VIDEO, FCC('O', 'K', 'S', 'T'),
+				   ICMODE_COMPRESS, (FARPROC)(void *)ok_state_proc);
+	CHECK(hic != NULL);
+	if (!hic)
+		return;
+	/* ICERR_OK, and the codec gives the state back: taken. */
+	DWORD st = 1234;
+	CHECK_EQ(ic_set_state(hic, &st, sizeof(st)), (LRESULT)sizeof(st));
+	CHECK_EQ(ok_state, 1234);
+	/* ICERR_OK, but the codec kept its old state: refused. */
+	static const char bad[3] = "xy";
+	CHECK_EQ(ic_set_state(hic, bad, sizeof(bad)), 0);
+	CHECK_EQ(ok_state, 1234);
+	ic_close(hic);
+}
+
 /* A codec that answers the format size query with 0. */
 static LRESULT WINAPI zero_size_proc(DWORD_PTR id, HDRVR h, UINT msg,
 				     LPARAM l1, LPARAM l2)
@@ -1837,6 +1883,7 @@ int main(void)
 		test_drawdib();
 		test_choose();
 		test_format_size();
+		test_set_state();
 		test_codec_cli(codec);
 	}
 	mod_free(m);
