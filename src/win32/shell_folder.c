@@ -478,6 +478,8 @@ static int folder_self(struct folder *f, LPITEMIDLIST *pidl, char **dir)
 		break;
 	case DIRECTORY:
 		*pidl = shell_pidl_from_path(f->path);
+		if (!*pidl)
+			return -1;
 		*dir = strdup(f->path);
 		if (!*dir) {
 			heap_free(heap_process(), 0, *pidl);

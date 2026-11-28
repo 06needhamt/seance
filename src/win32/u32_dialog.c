@@ -348,6 +348,29 @@ static HWND *controls(HWND dlg, int *n)
 	return list;
 }
 
+/* The bounds of list[i]'s group: from a WS_GROUP control to before the
+ * next, among controls of the same parent (a flattened container's
+ * controls are a group of their own). */
+static void group_bounds(HWND *list, int n, int i, int *first, int *last)
+{
+	HWND parent = u.GetParent(list[i]);
+	int f = i, l = i;
+
+	while (f > 0 && !(style_of(list[f]) & WS_GROUP) &&
+	       u.GetParent(list[f - 1]) == parent)
+		f--;
+	while (l + 1 < n && !(style_of(list[l + 1]) & WS_GROUP) &&
+	       u.GetParent(list[l + 1]) == parent)
+		l++;
+	*first = f;
+	*last = l;
+}
+
+static BOOL is_radio(HWND h)
+{
+	return (sendw(h, WM_GETDLGCODE, 0, 0) & DLGC_RADIOBUTTON) != 0;
+}
+
 static HWND next_tab(HWND dlg, HWND ctl, BOOL previous)
 {
 	int n;
@@ -359,11 +382,35 @@ static HWND next_tab(HWND dlg, HWND ctl, BOOL previous)
 	for (int i = 0; i < n; i++)
 		if (list[i] == ctl)
 			at = i;
+	/* A radio group is one stop: Tab from one of its buttons leaves
+	 * the group, whichever of its buttons have WS_TABSTOP. */
+	int cf = -1, cl = -1;
+	if (at >= 0 && is_radio(ctl))
+		group_bounds(list, n, at, &cf, &cl);
+	int fi = -1;
 	for (int k = 1; k <= n && !found; k++) {
 		int i = at < 0 ? (previous ? n - k : k - 1) :
 			(at + (previous ? n - k : k)) % n;
-		if (tab_stop(list[i]))
+		if (i >= cf && i <= cl && is_radio(list[i]))
+			continue;
+		if (tab_stop(list[i])) {
 			found = list[i];
+			fi = i;
+		}
+	}
+	/* Tab into a group of radio buttons lands on its checked one. */
+	if (found && is_radio(found)) {
+		int first, last;
+		group_bounds(list, n, fi, &first, &last);
+		for (int i = first; i <= last; i++) {
+			DWORD st = style_of(list[i]);
+			if ((st & WS_VISIBLE) && !(st & WS_DISABLED) &&
+			    is_radio(list[i]) &&
+			    sendw(list[i], BM_GETCHECK, 0, 0) == BST_CHECKED) {
+				found = list[i];
+				break;
+			}
+		}
 	}
 	free(list);
 	return found ? found : ctl;
@@ -1439,8 +1486,11 @@ LRESULT STUB_WINAPI user_edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			*(DWORD *)wp = e->start;
 		if (lp)
 			*(DWORD *)lp = e->end;
-		return MAKELONG(e->start > 0xffff ? 0xffff : e->start,
-				e->end > 0xffff ? 0xffff : e->end);
+		/* An end past 16 bits doesn't pack: -1, with the full
+		 * values through the pointers. */
+		if (e->start > 0xffff || e->end > 0xffff)
+			return -1;
+		return MAKELONG(e->start, e->end);
 	case EM_SETSEL: {
 		DWORD len = edit_len(h);
 		LONG a = (LONG)wp, b = (LONG)lp;
@@ -1834,6 +1884,11 @@ static LRESULT lb_message(HWND h, struct lbox *l, UINT msg, WPARAM wp,
 			return LB_ERR;
 		return (LRESULT)l->it[wp].data;
 	case LB_SETITEMDATA:
+		if ((int)wp == -1) {	/* every item */
+			for (int i = 0; i < l->n; i++)
+				l->it[i].data = (ULONG_PTR)lp;
+			return TRUE;
+		}
 		if ((int)wp < 0 || (int)wp >= l->n)
 			return LB_ERR;
 		l->it[wp].data = (ULONG_PTR)lp;
