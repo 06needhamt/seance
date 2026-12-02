@@ -838,10 +838,18 @@ static void test_winsock_sockets(void)
 	CHECK_EQ(WSAPoll(pf, 2, 5000), 2);
 	CHECK(pf[0].revents & 0x100);
 	CHECK_EQ(pf[1].revents, 4);	/* POLLNVAL */
-	/* Not a socket is ready at once, even with no timeout. */
-	pf[1].revents = 0;
-	CHECK_EQ(WSAPoll(&pf[1], 1, -1), 1);
-	CHECK_EQ(pf[1].revents, 4);
+	/* An array with no socket at all is refused, even with no timeout. */
+	CHECK_EQ(WSAPoll(&pf[1], 1, -1), -1);
+	CHECK_EQ(WSAGetLastError(), 10022);
+	/* Beside a socket that isn't ready, it still returns at once. */
+	struct { UINT_PTR fd; short events, revents; } pq[2] = {
+		{ u1, 0x100, 0 }, { 12345, 0x100, 0 },
+	};
+	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, NULL, NULL), 10);
+	CHECK_EQ(WSAPoll(pq, 2, -1), 1);
+	CHECK_EQ(pq[0].revents, 0);
+	CHECK_EQ(pq[1].revents, 4);
+	CHECK_EQ(sendto(u2, "0123456789", 10, 0, &a, sizeof(a)), 10);
 	struct ws_addr4 from;
 	len = 8;
 	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, &from, &len), -1);

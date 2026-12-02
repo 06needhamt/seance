@@ -1579,7 +1579,7 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 	struct sock **socks;
 	struct pollfd *p;
 	struct timespec deadline;
-	int ret = 0, invalid = 0;
+	int ret = 0, invalid = 0, valid = 0;
 
 	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST))
 		return fail(WSANOTINITIALISED);
@@ -1605,9 +1605,15 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 		if (!obj) {
 			fds[i].revents = WIN_POLLNVAL;
 			invalid = 1;
-		}
+		} else
+			valid = 1;
 	}
-	/* An entry that isn't a socket is ready at once, as poll has it. */
+	/* With no socket at all, the array is refused. */
+	if (!valid) {
+		ret = fail(WSAEINVAL);
+		goto out;
+	}
+	/* Otherwise an entry that isn't a socket is ready at once, as poll has it. */
 	if (invalid)
 		timeout = 0;
 	if (timeout >= 0)
@@ -1621,6 +1627,7 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 			if (fds[i].revents)
 				ret++;
 		}
+out:
 	for (ULONG i = 0; i < n; i++)
 		if (socks[i])
 			kobj_unref(&socks[i]->obj);
