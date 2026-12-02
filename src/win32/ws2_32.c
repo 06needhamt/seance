@@ -1156,17 +1156,26 @@ WINFN(int) ws_getsockopt(SOCKET h, int level, int name, char *val, int *len)
 	}
 	case OPT_ERROR:
 		/* A connect failure select already collected comes first. */
+		/*
+		 * The host read is under the lock too, so a select settling the
+		 * connect can't take the error between the two; reading it here
+		 * settles a connect still under way.
+		 */
 		pthread_mutex_lock(&s->lock);
 		v = s->conn_err;
 		s->conn_err = 0;
-		pthread_mutex_unlock(&s->lock);
-		if (v) {
-			v = wsa_from_errno(v);
-			break;
+		if (!v) {
+			sl = sizeof(v);
+			if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &v, &sl) < 0) {
+				int e = errno;
+
+				pthread_mutex_unlock(&s->lock);
+				return sock_fail(s, e);
+			}
+			if (v)
+				s->connecting = 0;
 		}
-		sl = sizeof(v);
-		if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &v, &sl) < 0)
-			return sock_fail(s, errno);
+		pthread_mutex_unlock(&s->lock);
 		v = v ? wsa_from_errno(v) : 0;
 		break;
 	case OPT_MAXMSG:
@@ -1329,6 +1338,15 @@ static int poll_until(struct pollfd *p, size_t n, const struct timespec *deadlin
 	return r;
 }
 
+/* The connect state as one consistent reading. */
+static void sock_conn_snapshot(struct sock *s, int *connecting, int *err)
+{
+	pthread_mutex_lock(&s->lock);
+	*connecting = s->connecting;
+	*err = s->conn_err;
+	pthread_mutex_unlock(&s->lock);
+}
+
 struct select_entry {
 	SOCKET h;
 	struct sock *s;
@@ -1404,17 +1422,19 @@ static int select_ready(int k, const struct select_entry *t,
 			const struct pollfd *p, size_t j)
 {
 	short rv = p[j].revents;
+	int connecting, err;
 
+	sock_conn_snapshot(t[j].s, &connecting, &err);
 	/*
 	 * A failed connect is an exception and nothing else, until SO_ERROR
 	 * has been read.
 	 */
-	if (t[j].s->conn_err)
+	if (err)
 		return k == 2;
 	if (k == 0)
 		return (rv & (POLLIN | POLLHUP | POLLERR)) != 0;
 	if (k == 1)
-		return (rv & (POLLOUT | POLLERR)) != 0 && !t[j].s->connecting;
+		return (rv & (POLLOUT | POLLERR)) != 0 && !connecting;
 	return (rv & POLLPRI) != 0;
 }
 
@@ -1483,9 +1503,13 @@ WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 			}
 	if (!ret) {
 		/* A connect under way finishes as writable or as an exception. */
-		for (size_t i = 0; i < n; i++)
-			if (t[i].s->connecting)
+		for (size_t i = 0; i < n; i++) {
+			int connecting, err;
+
+			sock_conn_snapshot(t[i].s, &connecting, &err);
+			if (connecting)
 				p[i].events |= POLLOUT;
+		}
 		if (timeout) {
 			long long ms = (long long)timeout->sec * 1000 +
 				       (timeout->usec + 999) / 1000;
