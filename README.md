@@ -524,8 +524,10 @@ comdlg32 are built in too, headless:
 - **ws2_32, wsock32:** Winsock over the host's sockets: TCP, UDP and raw
   sockets over IPv4 and IPv6, blocking or not, `select`, `WSAPoll` and the
   synchronous `WSASend`/`WSARecv` family, with Windows' option numbers,
-  flags and error codes. There is no overlapped I/O or `WSAEventSelect`, and
-  only numeric addresses and `localhost` resolve.
+  flags and error codes. Names, services and protocols (`getaddrinfo`,
+  `GetAddrInfoW`, `getnameinfo`, `gethostbyname` and the rest) go to the
+  host's resolver; the machine's own name stands for the host's. There is
+  no overlapped I/O or `WSAEventSelect`.
 - **ncrypt:** bcrypt's random numbers; there is no key storage provider.
 - **crtdll:** the C runtime of Windows NT 3.x and 4.0 (msvidc32.dll and
   mcmjpg32.dll use it): msvcrt's functions, and its data under crtdll's own

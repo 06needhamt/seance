@@ -8,6 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
+#include <netdb.h>
+/* The tests call Winsock's own byte-order functions by these names. */
+#undef htons
+#undef ntohs
+#undef htonl
+#undef ntohl
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -488,7 +494,7 @@ static void test_winsock(void)
 	      !memcmp(h->addrs[0], "\x0a\x01\x02\x03", 4) && !h->addrs[1] &&
 	      !strcmp(h->name, "10.1.2.3"));
 	CHECK(gethostbyname("example.invalid") == NULL);
-	CHECK_EQ(WSAGetLastError(), WSAHOST_NOT_FOUND);
+	CHECK(WSAGetLastError() == WSAHOST_NOT_FOUND || WSAGetLastError() == 11002);
 
 	/*
 	 * Codecs import wsock32 by ordinal (wmsdmoe2.dll: 8, htonl); its
@@ -516,7 +522,7 @@ static void test_winsock(void)
 	CHECK_EQ(gethostname(host, sizeof(host)), 0);
 	CHECK(host[0] != 0);
 
-	/* Numeric addresses resolve; names don't. */
+	/* Numeric addresses resolve. */
 	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } *ai = NULL;
 	void *res = NULL;
 	CHECK_EQ(getaddrinfo("10.1.2.3", "8080", NULL, &res), 0);
@@ -532,14 +538,13 @@ static void test_winsock(void)
 		CHECK_EQ(sa->port, htons(8080));
 		CHECK(sa->addr[0] == 10 && sa->addr[3] == 3);
 		CHECK_EQ(getnameinfo(ai->addr, (int)ai->len, name, sizeof(name), serv,
-				     sizeof(serv), 3), 0);
+				     sizeof(serv), 3 | 8), 0);
 		CHECK_STR(name, "10.1.2.3");
 		CHECK_STR(serv, "8080");
 		freeaddrinfo(res);
 	}
-	CHECK_EQ(getaddrinfo("example.invalid", "80", NULL, &res), WSAHOST_NOT_FOUND);
+	CHECK_EQ(getaddrinfo("10.1.2.3", "no-such-service", NULL, &res), 10109);
 	CHECK(res == NULL);
-	CHECK_EQ(getaddrinfo("10.1.2.3", "http", NULL, &res), 10109);
 
 	CHECK_EQ(WSACleanup(), 0);
 	CHECK_EQ(WSACleanup(), -1);
@@ -832,6 +837,158 @@ static void test_winsock_sockets(void)
 	CHECK_EQ(WSACleanup(), 0);
 	CHECK_EQ(socket(2, 1, 6), bad);
 	CHECK_EQ(WSAGetLastError(), WSANOTINITIALISED);
+	mod_free(m);
+}
+
+/* What the host's own databases say, for the tests to compare against. */
+static unsigned short host_http_port(void)
+{
+	struct servent *se = getservbyname("http", "tcp");
+
+	return se ? (unsigned short)se->s_port : 0;
+}
+
+static int host_knows_udp(void)
+{
+	return getprotobyname("udp") != NULL;
+}
+
+/* Names, services and protocols, through the host's resolver. */
+static void test_winsock_names(void)
+{
+	struct module *m = mod_load("ws2_32.dll", NULL);
+	CHECK(m != NULL);
+	if (!m)
+		return;
+	FN(m, int, WSAStartup, WORD, void *);
+	FN(m, int, WSACleanup, void);
+	FN(m, int, WSAGetLastError, void);
+	FN(m, int, getaddrinfo, const char *, const char *, const void *, void **);
+	FN(m, void, freeaddrinfo, void *);
+	FN(m, int, GetAddrInfoW, const WCHAR *, const WCHAR *, const void *, void **);
+	FN(m, void, FreeAddrInfoW, void *);
+	FN(m, int, getnameinfo, const void *, int, char *, DWORD, char *, DWORD, int);
+	FN(m, int, GetNameInfoW, const void *, int, WCHAR *, DWORD, WCHAR *, DWORD, int);
+	FN(m, void *, gethostbyname, const char *);
+	FN(m, void *, gethostbyaddr, const char *, int, int);
+	FN(m, void *, getservbyname, const char *, const char *);
+	FN(m, void *, getservbyport, int, const char *);
+	FN(m, void *, getprotobyname, const char *);
+	FN(m, void *, getprotobynumber, int);
+	FN(m, unsigned short, htons, unsigned short);
+	struct { WORD ver, high; char d[257], s[129]; unsigned short a, b; char *v; } data;
+	struct wai { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; struct wai *next; } hints, *ai;
+	struct { char *name; char **aliases; short type, len; char **addrs; } *h;
+	void *res = NULL;
+	int err;
+
+	CHECK_EQ(WSAStartup(0x0202, &data), 0);
+
+	/* localhost comes from the host's hosts file, with its canonical name. */
+	memset(&hints, 0, sizeof(hints));
+	hints.flags = 2;	/* AI_CANONNAME */
+	hints.family = 2;
+	hints.type = 1;
+	CHECK_EQ(getaddrinfo("localhost", "8080", &hints, &res), 0);
+	ai = res;
+	CHECK(ai && ai->family == 2 && ai->type == 1 && ai->len == 16 &&
+	      ai->canon && ai->canon[0]);
+	if (ai) {
+		struct ws_addr4 *sa = ai->addr;
+
+		CHECK(sa->family == 2 && sa->port == htons(8080) && sa->addr[0] == 127);
+	}
+	freeaddrinfo(res);
+
+	/* Asked for no socket type, each address comes once, typeless. */
+	CHECK_EQ(getaddrinfo("127.0.0.1", "80", NULL, &res), 0);
+	ai = res;
+	CHECK(ai && !ai->next && ai->type == 0 && ai->proto == 0);
+	freeaddrinfo(res);
+
+	/* Service names come from the host's services database. */
+	unsigned short http_port = host_http_port();
+	int hs = http_port != 0;
+	struct { char *name; char **aliases;
+#ifdef __x86_64__
+		 char *proto; short port;
+#else
+		 short port; char *proto;
+#endif
+	} *se;
+	if (hs) {
+		CHECK_EQ(getaddrinfo("10.1.2.3", "http", NULL, &res), 0);
+		ai = res;
+		CHECK(ai && ((struct ws_addr4 *)ai->addr)->port == http_port);
+		freeaddrinfo(res);
+		se = getservbyname("http", "tcp");
+		CHECK(se && !strcmp(se->name, "http") && !strcmp(se->proto, "tcp") &&
+		      (unsigned short)se->port == http_port && se->aliases);
+		se = getservbyport(http_port, "tcp");
+		CHECK(se && !strcmp(se->name, "http"));
+	}
+	CHECK_EQ(getaddrinfo("10.1.2.3", "no-such-service", NULL, &res), 10109);
+	CHECK(getservbyname("no-such-service", "tcp") == NULL);
+	CHECK_EQ(WSAGetLastError(), 11004);	/* WSANO_DATA */
+
+	struct { char *name; char **aliases; short proto; } *pe;
+	if (host_knows_udp()) {
+		pe = getprotobyname("udp");
+		CHECK(pe && pe->proto == 17 && !strcmp(pe->name, "udp"));
+		pe = getprotobynumber(17);
+		CHECK(pe && !strcmp(pe->name, "udp"));
+	}
+	CHECK(getprotobyname("no-such-protocol") == NULL);
+
+	/* Hosts: by name, by address, and the machine's own name. */
+	h = gethostbyname("localhost");
+	CHECK(h && h->type == 2 && h->len == 4 && h->addrs[0] &&
+	      (BYTE)h->addrs[0][0] == 127 && h->aliases && h->name[0]);
+	h = gethostbyname("seance");
+	CHECK(h && h->type == 2 && h->addrs[0] != NULL);
+	h = gethostbyaddr("\x7f\0\0\x01", 4, 2);
+	CHECK(h && h->name && h->name[0]);
+	CHECK(gethostbyaddr("\x7f\0\0\x01", 2, 2) == NULL);
+	CHECK_EQ(WSAGetLastError(), 10014);
+	CHECK_EQ(getaddrinfo("seance", NULL, NULL, &res), 0);
+	freeaddrinfo(res);
+
+	/* Addresses back to names, in Windows' NI_ numbering. */
+	struct ws_addr4 lo = { 2, 0, { 127, 0, 0, 1 }, { 0 } };
+	char host[1025], serv[32];
+	lo.port = http_port ? http_port : htons(80);
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, sizeof(host), serv, sizeof(serv),
+			     4 /* NI_NAMEREQD */), 0);
+	CHECK(host[0] && strcmp(host, "127.0.0.1") != 0);
+	if (hs)
+		CHECK_STR(serv, "http");
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, sizeof(host), serv, sizeof(serv),
+			     2 | 8 /* NI_NUMERICHOST | NI_NUMERICSERV */), 0);
+	CHECK_STR(host, "127.0.0.1");
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, 4, NULL, 0, 2), 10014);
+	CHECK_EQ(getnameinfo(&lo, 8, host, sizeof(host), NULL, 0, 2), 10014);
+
+	/* The wide forms. */
+	WCHAR whost[64], wserv[16];
+	memset(&hints, 0, sizeof(hints));
+	hints.flags = 2;
+	hints.family = 2;
+	CHECK_EQ(GetAddrInfoW(u"localhost", u"80", &hints, &res), 0);
+	ai = res;
+	CHECK(ai && ai->canon && ((WCHAR *)ai->canon)[0] != 0 &&
+	      ((struct ws_addr4 *)ai->addr)->port == htons(80));
+	FreeAddrInfoW(res);
+	CHECK_EQ(GetNameInfoW(&lo, sizeof(lo), whost, 64, wserv, 16, 2 | 8), 0);
+	CHECK(!memcmp(whost, u"127.0.0.1", 20));
+	CHECK_EQ(GetNameInfoW(&lo, sizeof(lo), whost, 4, NULL, 0, 2), 10014);
+
+	/* An unknown name, as the resolver answers it. */
+	err = getaddrinfo("example.invalid", "80", NULL, &res);
+	CHECK(err == 11001 || err == 11002);	/* WSAHOST_NOT_FOUND, WSATRY_AGAIN */
+	CHECK(res == NULL);
+	CHECK_EQ(WSAGetLastError(), err);
+
+	CHECK_EQ(WSACleanup(), 0);
 	mod_free(m);
 }
 
@@ -2516,6 +2673,7 @@ int main(void)
 	test_msvcrt_files();
 	test_winsock();
 	test_winsock_sockets();
+	test_winsock_names();
 	test_zeroed_allocation();
 	test_ncrypt_and_graphics();
 	test_crtdll();

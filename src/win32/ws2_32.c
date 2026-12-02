@@ -5,10 +5,9 @@
  * Sockets are real: TCP, UDP and raw sockets over IPv4 and IPv6, blocking
  * or not, with select, WSAPoll and the synchronous scatter/gather calls.
  * Overlapped I/O, completion routines and WSAEventSelect/WSAAsyncSelect are
- * not there. Names don't go to a resolver: numeric addresses and
- * "localhost" resolve, anything else is "host not found". That is enough
- * for libraries with a network stack (FFmpeg's protocols) to reach
- * addresses they are given.
+ * not there. Names, services and protocols are looked up by the host's
+ * resolver, so libraries with a network stack (FFmpeg's protocols) can
+ * reach what they are pointed at.
  * The two DLLs share their functions but not all ordinals (wsock32's 10
  * is inet_addr, ws2_32's ioctlsocket), and codecs import wsock32's by
  * ordinal, so each has its own table.
@@ -17,6 +16,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -1524,164 +1524,227 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 }
 
 /*
- * Names: only the numeric addresses, "localhost" and port numbers resolve.
- * Everything else is "host not found", as on a machine with no resolver to
- * ask.
+ * Names go to the host's resolver (its hosts file, DNS, services and
+ * protocols databases), with the results laid out as Windows lays them out
+ * and the errors in Winsock's numbering. The machine's own name, which
+ * gethostname gives as GetComputerName does, stands for the host's, and
+ * resolves to loopback where the host can't resolve its own.
  */
 
-static int is_localhost(const char *name)
-{
-	return name && !strcasecmp(name, "localhost");
-}
+#define WSATRY_AGAIN         11002
+#define WSANO_RECOVERY       11003
+#define WSANO_DATA           11004
+#define WSA_NOT_ENOUGH_MEMORY 8
+
+static const char machine_name[] = "seance";
 
 WINFN(int) ws_gethostname(char *name, int len)
 {
-	static const char host[] = "seance";
-
-	if (!name || len < (int)sizeof(host))
-		return fail(WSAEINVAL);
-	memcpy(name, host, sizeof(host));
+	if (!name || len < (int)sizeof(machine_name))
+		return fail(WSAEFAULT);
+	memcpy(name, machine_name, sizeof(machine_name));
 	return 0;
 }
 
-/* struct hostent as Windows lays it out, with room for one address. */
-struct win_hostent {
-	char *h_name;
-	char **h_aliases;
-	short h_addrtype, h_length;
-	char **h_addr_list;
-};
-
-static __thread struct {
-	struct win_hostent h;
-	char *aliases[1], *addrs[2];
-	char name[16];
-	BYTE addr[4];
-} host_entry;
-
-/* A numeric IPv4 address resolves to itself; any other name is not found. */
-WINFN(struct win_hostent *) ws_gethostbyname(const char *name)
+/* The name to ask the host about: its own for the machine's. */
+static const char *host_name_for(const char *name, char *buf, size_t size)
 {
-	struct in_addr a;
-
-	if (is_localhost(name))
-		name = "127.0.0.1";
-	if (!name || !inet_aton(name, &a)) {
-		win_set_error(WSAHOST_NOT_FOUND);
-		return NULL;
+	if (name && !strcasecmp(name, machine_name) && !gethostname(buf, size)) {
+		buf[size - 1] = 0;
+		return buf;
 	}
-	memset(&host_entry, 0, sizeof(host_entry));
-	memcpy(host_entry.addr, &a.s_addr, 4);
-	snprintf(host_entry.name, sizeof(host_entry.name), "%s",
-		 ws_inet_ntoa(a.s_addr));
-	host_entry.addrs[0] = (char *)host_entry.addr;
-	host_entry.h.h_name = host_entry.name;
-	host_entry.h.h_aliases = host_entry.aliases;
-	host_entry.h.h_addrtype = WIN_AF_INET;
-	host_entry.h.h_length = 4;
-	host_entry.h.h_addr_list = host_entry.addrs;
-	return &host_entry.h;
+	return name;
 }
 
-WINFN(struct win_hostent *) ws_gethostbyaddr(const char *addr, int len,
-					     int type)
+static int wsa_from_eai(int e)
 {
-	win_set_error(WSAHOST_NOT_FOUND);
-	return NULL;
+	switch (e) {
+	case 0: return 0;
+	case EAI_AGAIN: return WSATRY_AGAIN;
+	case EAI_BADFLAGS: return WSAEINVAL;
+	case EAI_FAIL: return WSANO_RECOVERY;
+	case EAI_FAMILY: return WSAEAFNOSUPPORT;
+	case EAI_MEMORY: return WSA_NOT_ENOUGH_MEMORY;
+	case EAI_NONAME: return WSAHOST_NOT_FOUND;
+	case EAI_SERVICE: return WSATYPE_NOT_FOUND;
+	case EAI_SOCKTYPE: return WSAESOCKTNOSUPPORT;
+	case EAI_OVERFLOW: return WSAEFAULT;
+#ifdef EAI_NODATA
+	case EAI_NODATA: return WSANO_DATA;
+#endif
+#ifdef EAI_ADDRFAMILY
+	case EAI_ADDRFAMILY: return WSANO_DATA;
+#endif
+	case EAI_SYSTEM: return wsa_from_errno(errno);
+	default: return WSANO_RECOVERY;
+	}
 }
 
-/* No services or protocols database. */
-WINFN(void *) ws_getservbyname(const char *name, const char *proto)
+/* h_errno from the host's *_r lookups. */
+static int wsa_from_herr(int e)
 {
-	win_set_error(WSAHOST_NOT_FOUND);
-	return NULL;
+	switch (e) {
+	case HOST_NOT_FOUND: return WSAHOST_NOT_FOUND;
+	case TRY_AGAIN: return WSATRY_AGAIN;
+	case NO_RECOVERY: return WSANO_RECOVERY;
+	default: return WSANO_DATA;
+	}
 }
 
-WINFN(void *) ws_getservbyport(int port, const char *proto)
+/* Windows' AI_ and NI_ flags into the host's. */
+static int ai_flags_in(int f)
 {
-	win_set_error(WSAHOST_NOT_FOUND);
-	return NULL;
+	int out = 0;
+
+	if (f & 0x1) out |= AI_PASSIVE;
+	if (f & 0x2) out |= AI_CANONNAME;
+	if (f & 0x4) out |= AI_NUMERICHOST;
+	if (f & 0x8) out |= AI_NUMERICSERV;
+	if (f & 0x100) out |= AI_ALL;
+	if (f & 0x400) out |= AI_ADDRCONFIG;
+	if (f & 0x800) out |= AI_V4MAPPED;
+	return out;
 }
 
-WINFN(void *) ws_getprotobyname(const char *name)
+static int ni_flags_in(int f)
 {
-	win_set_error(WSAHOST_NOT_FOUND);
-	return NULL;
+	int out = 0;
+
+	if (f & 0x01) out |= NI_NOFQDN;
+	if (f & 0x02) out |= NI_NUMERICHOST;
+	if (f & 0x04) out |= NI_NAMEREQD;
+	if (f & 0x08) out |= NI_NUMERICSERV;
+	if (f & 0x10) out |= NI_DGRAM;
+	return out;
 }
 
-WINFN(void *) ws_getprotobynumber(int n)
+/* Whether list already has an entry for this address. */
+static int ai_has_addr(const struct win_addrinfo *list, const void *addr, size_t len)
 {
-	win_set_error(WSAHOST_NOT_FOUND);
-	return NULL;
+	for (; list; list = list->ai_next)
+		if (list->ai_addrlen == len && !memcmp(list->ai_addr, addr, len))
+			return 1;
+	return 0;
+}
+
+WINFN(void) ws_freeaddrinfo(struct win_addrinfo *ai);
+
+/*
+ * getaddrinfo into Windows' layout. Asked for no particular socket type,
+ * Windows gives each address once with type and protocol 0, where the
+ * host repeats it per type; so each address is kept once then.
+ */
+static int resolve(const char *node, const char *service,
+		   const struct win_addrinfo *hints, struct win_addrinfo **res)
+{
+	struct addrinfo h, *found = NULL;
+	struct win_addrinfo *head = NULL, **tail = &head;
+	char own[256];
+	int any_type, err, family = hints ? hints->ai_family : 0;
+
+	if (res)
+		*res = NULL;
+	if (!res)
+		return WSAEINVAL;
+	if (!node && !service)
+		return WSAHOST_NOT_FOUND;
+	memset(&h, 0, sizeof(h));
+	if (family && host_family(family) < 0)
+		return WSAEAFNOSUPPORT;
+	h.ai_family = family ? host_family(family) : AF_UNSPEC;
+	h.ai_socktype = hints ? hints->ai_socktype : 0;
+	h.ai_protocol = hints ? hints->ai_protocol : 0;
+	h.ai_flags = hints ? ai_flags_in(hints->ai_flags) : 0;
+	any_type = !h.ai_socktype && !h.ai_protocol;
+
+	if (node && !strcasecmp(node, machine_name) && !(h.ai_flags & AI_NUMERICHOST)) {
+		/* The machine's own name always resolves on Windows. */
+		err = getaddrinfo(host_name_for(node, own, sizeof(own)), service, &h, &found);
+		if (err == EAI_NONAME || err == EAI_AGAIN || err == EAI_FAIL)
+			err = getaddrinfo("localhost", service, &h, &found);
+	} else
+		err = getaddrinfo(node, service, &h, &found);
+	if (err)
+		return wsa_from_eai(err);
+
+	for (struct addrinfo *a = found; a; a = a->ai_next) {
+		struct sockaddr_storage ss;
+		struct win_addrinfo *w;
+		int len = addr_size(a->ai_family);
+
+		if (!len || a->ai_addrlen > sizeof(ss))
+			continue;
+		memset(&ss, 0, sizeof(ss));
+		memcpy(&ss, a->ai_addr, a->ai_addrlen);
+		w = calloc(1, sizeof(*w));
+		if (!w || !(w->ai_addr = malloc(len)) || addr_out(&ss, w->ai_addr, &len)) {
+			if (w)
+				free(w->ai_addr);
+			free(w);
+			ws_freeaddrinfo(head);
+			freeaddrinfo(found);
+			return WSA_NOT_ENOUGH_MEMORY;
+		}
+		w->ai_addrlen = (SIZE_T)len;
+		if (any_type && ai_has_addr(head, w->ai_addr, w->ai_addrlen)) {
+			free(w->ai_addr);
+			free(w);
+			continue;
+		}
+		w->ai_family = a->ai_family == AF_INET ? WIN_AF_INET : WIN_AF_INET6;
+		w->ai_socktype = any_type ? 0 : a->ai_socktype;
+		w->ai_protocol = any_type ? 0 : a->ai_protocol;
+		if (a->ai_canonname && !head && !(w->ai_canonname = strdup(a->ai_canonname))) {
+			free(w->ai_addr);
+			free(w);
+			freeaddrinfo(found);	/* head is still empty */
+			return WSA_NOT_ENOUGH_MEMORY;
+		}
+		*tail = w;
+		tail = &w->ai_next;
+	}
+	freeaddrinfo(found);
+	if (!head)
+		return WSANO_DATA;
+	*res = head;
+	return 0;
 }
 
 WINFN(int) ws_getaddrinfo(const char *node, const char *service,
 			  const struct win_addrinfo *hints, struct win_addrinfo **res)
 {
-	struct win_addrinfo *ai;
-	struct win_sockaddr_in6 sa6;
-	struct win_sockaddr_in sa4;
-	int family = hints ? hints->ai_family : 0;
-	unsigned short port = 0;
-	char *end;
-	BYTE addr[16];
+	int err = resolve(node, service, hints, res);
 
-	if (res)
-		*res = NULL;
-	if (!res || (!node && !service))
-		return WSAHOST_NOT_FOUND;
-	if (service) {
-		unsigned long p = strtoul(service, &end, 10);
+	if (err)
+		win_set_error(err);
+	return err;
+}
 
-		if (!*service || *end || p > 65535)
-			return WSATYPE_NOT_FOUND;
-		port = htons((unsigned short)p);
+/* addrinfoW: the same, with the canonical name in UTF-16. */
+WINFN(int) ws_GetAddrInfoW(const WCHAR *node, const WCHAR *service,
+			   const struct win_addrinfo *hints, struct win_addrinfo **res)
+{
+	char *n = utf16_to_utf8_dup(node), *s = utf16_to_utf8_dup(service);
+	int err;
+
+	if ((node && !n) || (service && !s))
+		err = WSA_NOT_ENOUGH_MEMORY;
+	else
+		err = resolve(n, s, hints, res);
+	free(n);
+	free(s);
+	for (struct win_addrinfo *a = err ? NULL : *res; a; a = a->ai_next) {
+		WCHAR *w;
+
+		if (!a->ai_canonname)
+			continue;
+		w = utf8_to_utf16_dup(a->ai_canonname);
+		free(a->ai_canonname);
+		a->ai_canonname = (char *)w;
 	}
-	memset(&sa4, 0, sizeof(sa4));
-	memset(&sa6, 0, sizeof(sa6));
-	/* Not a number, so not for AI_NUMERICHOST. */
-	if (is_localhost(node) && !(hints && (hints->ai_flags & 4)))
-		node = family == WIN_AF_INET6 ? "::1" : "127.0.0.1";
-	if (!node) {
-		/* The wildcard or loopback address, by whether it's for a server. */
-		sa4.family = WIN_AF_INET;
-		sa4.port = port;
-		if (hints && (hints->ai_flags & 1 /* AI_PASSIVE */))
-			memset(sa4.addr, 0, 4);
-		else
-			memcpy(sa4.addr, "\x7f\0\0\x01", 4);
-		family = WIN_AF_INET;
-	} else if ((family == 0 || family == WIN_AF_INET) &&
-		   inet_pton(AF_INET, node, addr) == 1) {
-		sa4.family = WIN_AF_INET;
-		sa4.port = port;
-		memcpy(sa4.addr, addr, 4);
-		family = WIN_AF_INET;
-	} else if ((family == 0 || family == WIN_AF_INET6) &&
-		   inet_pton(AF_INET6, node, addr) == 1) {
-		sa6.family = WIN_AF_INET6;
-		sa6.port = port;
-		memcpy(sa6.addr, addr, 16);
-		family = WIN_AF_INET6;
-	} else
-		return WSAHOST_NOT_FOUND;
-
-	ai = calloc(1, sizeof(*ai));
-	if (!ai)
-		return WSAEINVAL;
-	ai->ai_family = family;
-	ai->ai_socktype = hints ? hints->ai_socktype : 0;
-	ai->ai_protocol = hints ? hints->ai_protocol : 0;
-	ai->ai_addrlen = family == WIN_AF_INET ? sizeof(sa4) : sizeof(sa6);
-	ai->ai_addr = malloc(ai->ai_addrlen);
-	if (!ai->ai_addr) {
-		free(ai);
-		return WSAEINVAL;
-	}
-	memcpy(ai->ai_addr, family == WIN_AF_INET ? (void *)&sa4 : (void *)&sa6,
-	       ai->ai_addrlen);
-	*res = ai;
-	return 0;
+	if (err)
+		win_set_error(err);
+	return err;
 }
 
 WINFN(void) ws_freeaddrinfo(struct win_addrinfo *ai)
@@ -1696,50 +1759,341 @@ WINFN(void) ws_freeaddrinfo(struct win_addrinfo *ai)
 	}
 }
 
+WINFN(void) ws_FreeAddrInfoW(struct win_addrinfo *ai)
+{
+	ws_freeaddrinfo(ai);
+}
+
+static int name_info(const void *sa, int salen, char *host, DWORD hostlen,
+		     char *serv, DWORD servlen, int flags)
+{
+	struct sockaddr_storage ss;
+	socklen_t sl;
+	int err;
+
+	if (!sa)
+		return WSAEFAULT;
+	if ((err = addr_in(sa, salen, &ss, &sl)))
+		return err;
+	if (ss.ss_family != AF_INET && ss.ss_family != AF_INET6)
+		return WSAEAFNOSUPPORT;
+	err = getnameinfo((struct sockaddr *)&ss, sl, host && hostlen ? host : NULL,
+			  host ? hostlen : 0, serv && servlen ? serv : NULL,
+			  serv ? servlen : 0, ni_flags_in(flags));
+	return wsa_from_eai(err);
+}
+
 WINFN(int) ws_getnameinfo(const void *sa, int salen, char *host, DWORD hostlen,
 			  char *serv, DWORD servlen, int flags)
 {
-	const short *family = sa;
-	char text[64];
+	int err = name_info(sa, salen, host, hostlen, serv, servlen, flags);
 
-	if (!sa || salen < (int)sizeof(short))
-		return WSAEINVAL;
-	if (*family == WIN_AF_INET && salen >= (int)sizeof(struct win_sockaddr_in)) {
-		const struct win_sockaddr_in *a = sa;
+	if (err)
+		win_set_error(err);
+	return err;
+}
 
-		if (host && hostlen && !inet_ntop(AF_INET, a->addr, text, sizeof(text)))
-			return WSAEINVAL;
-		if (host && hostlen) {
-			if (strlen(text) >= hostlen)
-				return WSAEINVAL;
-			strcpy(host, text);
-		}
-		if (serv && servlen) {
-			snprintf(text, sizeof(text), "%u", ntohs(a->port));
-			if (strlen(text) >= servlen)
-				return WSAEINVAL;
-			strcpy(serv, text);
-		}
+/* Copies UTF-8 text into a UTF-16 buffer of len WCHARs; WSAEFAULT if it won't fit. */
+static int to_wide(const char *s, WCHAR *dst, DWORD len)
+{
+	if (!dst || !len)
 		return 0;
-	}
-	if (*family == WIN_AF_INET6 && salen >= (int)sizeof(struct win_sockaddr_in6)) {
-		const struct win_sockaddr_in6 *a = sa;
+	return cp_to_utf16(CP_UTF8, s, -1, dst, (int)len, 0) < 0 ? WSAEFAULT : 0;
+}
 
-		if (host && hostlen) {
-			if (!inet_ntop(AF_INET6, a->addr, text, sizeof(text)) ||
-			    strlen(text) >= hostlen)
-				return WSAEINVAL;
-			strcpy(host, text);
-		}
-		if (serv && servlen) {
-			snprintf(text, sizeof(text), "%u", ntohs(a->port));
-			if (strlen(text) >= servlen)
-				return WSAEINVAL;
-			strcpy(serv, text);
-		}
-		return 0;
+WINFN(int) ws_GetNameInfoW(const void *sa, int salen, WCHAR *host, DWORD hostlen,
+			   WCHAR *serv, DWORD servlen, int flags)
+{
+	char h[1025], s[32];
+	int err = name_info(sa, salen, host && hostlen ? h : NULL, sizeof(h),
+			    serv && servlen ? s : NULL, sizeof(s), flags);
+
+	if (!err && host && hostlen)
+		err = to_wide(h, host, hostlen);
+	if (!err && serv && servlen)
+		err = to_wide(s, serv, servlen);
+	if (err)
+		win_set_error(err);
+	return err;
+}
+
+/*
+ * The databases' entries, as Windows lays them out, one of each kind per
+ * thread as Windows keeps them. They are built in one block each.
+ */
+struct win_hostent {
+	char *h_name;
+	char **h_aliases;
+	short h_addrtype, h_length;
+	char **h_addr_list;
+};
+
+struct win_servent {
+	char *s_name;
+	char **s_aliases;
+#ifdef __x86_64__
+	char *s_proto;
+	short s_port;
+#else
+	short s_port;
+	char *s_proto;
+#endif
+};
+
+struct win_protoent {
+	char *p_name;
+	char **p_aliases;
+	short p_proto;
+};
+
+enum { DB_HOST, DB_SERV, DB_PROTO, DB_KINDS };
+static __thread void *db_entry[DB_KINDS];
+
+/* A block for this thread's entry of a kind, replacing the last one. */
+static void *db_block(int kind, size_t size)
+{
+	void *p = calloc(1, size);
+
+	if (!p) {
+		win_set_error(WSA_NOT_ENOUGH_MEMORY);
+		return NULL;
 	}
-	return WSAEAFNOSUPPORT;
+	free(db_entry[kind]);
+	db_entry[kind] = p;
+	return p;
+}
+
+/* Bytes a NULL-ended list of n strings takes: pointers and text. */
+static size_t list_bytes(char **list, size_t *n)
+{
+	size_t bytes = 0;
+
+	*n = 0;
+	for (; list && list[*n]; (*n)++)
+		bytes += strlen(list[*n]) + 1;
+	return (*n + 1) * sizeof(char *) + bytes;
+}
+
+/* Lays out a copy of list at *cur (pointers first), moving *cur past it. */
+static char **list_copy(char **list, size_t n, char **cur)
+{
+	char **out = (char **)*cur;
+	char *text = *cur + (n + 1) * sizeof(char *);
+
+	for (size_t i = 0; i < n; i++) {
+		size_t len = strlen(list[i]) + 1;
+
+		out[i] = memcpy(text, list[i], len);
+		text += len;
+	}
+	out[n] = NULL;
+	*cur = text;
+	return out;
+}
+
+#define DB_ALIGN(cur) ((char *)(((UINT_PTR)(cur) + 7) & ~(UINT_PTR)7))
+
+static struct win_hostent *hostent_out(const struct hostent *h)
+{
+	size_t naliases, naddrs = 0, size;
+	struct win_hostent *w;
+	char *cur;
+
+	while (h->h_addr_list[naddrs])
+		naddrs++;
+	size = sizeof(*w) + 8 + list_bytes(h->h_aliases, &naliases) + 8 +
+	       (naddrs + 1) * sizeof(char *) + naddrs * h->h_length +
+	       strlen(h->h_name) + 1;
+	if (!(w = db_block(DB_HOST, size)))
+		return NULL;
+	cur = DB_ALIGN((char *)(w + 1));
+	w->h_aliases = list_copy(h->h_aliases, naliases, &cur);
+	cur = DB_ALIGN(cur);
+	w->h_addr_list = (char **)cur;
+	cur += (naddrs + 1) * sizeof(char *);
+	for (size_t i = 0; i < naddrs; i++) {
+		w->h_addr_list[i] = memcpy(cur, h->h_addr_list[i], h->h_length);
+		cur += h->h_length;
+	}
+	w->h_addr_list[naddrs] = NULL;
+	w->h_name = strcpy(cur, h->h_name);
+	w->h_addrtype = h->h_addrtype == AF_INET6 ? WIN_AF_INET6 : WIN_AF_INET;
+	w->h_length = (short)h->h_length;
+	return w;
+}
+
+/*
+ * Runs a host *_r lookup with a buffer that grows while it is too small.
+ * lookup returns 0 with *found set, or an errno; *herr gets h_errno.
+ */
+#define DB_LOOKUP(call, found, err_out)                                       \
+	do {                                                                  \
+		size_t blen_ = 1024;                                          \
+		for (;;) {                                                    \
+			char *buf_ = realloc(dbbuf, blen_);                   \
+			if (!buf_) {                                          \
+				(err_out) = ENOMEM;                           \
+				break;                                        \
+			}                                                     \
+			dbbuf = buf_;                                         \
+			(err_out) = (call);                                   \
+			if ((err_out) != ERANGE || blen_ >= (1u << 20))       \
+				break;                                        \
+			blen_ *= 2;                                           \
+		}                                                             \
+		(void)(found);                                                \
+	} while (0)
+
+WINFN(struct win_hostent *) ws_gethostbyname(const char *name)
+{
+	struct hostent he, *found = NULL;
+	struct win_hostent *w = NULL;
+	char own[256], *dbbuf = NULL;
+	int err = 0, herr = HOST_NOT_FOUND, own_name;
+
+	if (!name) {
+		win_set_error(WSAEFAULT);
+		return NULL;
+	}
+	own_name = !strcasecmp(name, machine_name);
+	name = host_name_for(name, own, sizeof(own));
+	DB_LOOKUP(gethostbyname_r(name, &he, dbbuf, blen_, &found, &herr), found, err);
+	if (!found && own_name)
+		DB_LOOKUP(gethostbyname_r("localhost", &he, dbbuf, blen_, &found, &herr),
+			  found, err);
+	if (found)
+		w = hostent_out(found);
+	else
+		win_set_error(err == ENOMEM ? WSA_NOT_ENOUGH_MEMORY : wsa_from_herr(herr));
+	free(dbbuf);
+	return w;
+}
+
+WINFN(struct win_hostent *) ws_gethostbyaddr(const char *addr, int len, int type)
+{
+	struct hostent he, *found = NULL;
+	struct win_hostent *w = NULL;
+	char *dbbuf = NULL;
+	int err = 0, herr = HOST_NOT_FOUND, family = host_family(type);
+
+	if (family < 0) {
+		win_set_error(WSAEAFNOSUPPORT);
+		return NULL;
+	}
+	if (!addr || len < (family == AF_INET ? 4 : 16)) {
+		win_set_error(WSAEFAULT);
+		return NULL;
+	}
+	DB_LOOKUP(gethostbyaddr_r(addr, family == AF_INET ? 4 : 16, family, &he,
+				  dbbuf, blen_, &found, &herr), found, err);
+	if (found)
+		w = hostent_out(found);
+	else
+		win_set_error(err == ENOMEM ? WSA_NOT_ENOUGH_MEMORY : wsa_from_herr(herr));
+	free(dbbuf);
+	return w;
+}
+
+static struct win_servent *servent_out(const struct servent *s)
+{
+	size_t naliases, size;
+	struct win_servent *w;
+	char *cur;
+
+	size = sizeof(*w) + 8 + list_bytes(s->s_aliases, &naliases) +
+	       strlen(s->s_name) + strlen(s->s_proto) + 2;
+	if (!(w = db_block(DB_SERV, size)))
+		return NULL;
+	cur = DB_ALIGN((char *)(w + 1));
+	w->s_aliases = list_copy(s->s_aliases, naliases, &cur);
+	w->s_name = strcpy(cur, s->s_name);
+	cur += strlen(s->s_name) + 1;
+	w->s_proto = strcpy(cur, s->s_proto);
+	w->s_port = (short)s->s_port;	/* network order on both */
+	return w;
+}
+
+static struct win_servent *serv_done(struct servent *found, int err, char *dbbuf)
+{
+	struct win_servent *w = NULL;
+
+	if (found)
+		w = servent_out(found);
+	else
+		win_set_error(err == ENOMEM ? WSA_NOT_ENOUGH_MEMORY : WSANO_DATA);
+	free(dbbuf);
+	return w;
+}
+
+WINFN(struct win_servent *) ws_getservbyname(const char *name, const char *proto)
+{
+	struct servent se, *found = NULL;
+	char *dbbuf = NULL;
+	int err = 0;
+
+	if (!name) {
+		win_set_error(WSAEFAULT);
+		return NULL;
+	}
+	DB_LOOKUP(getservbyname_r(name, proto, &se, dbbuf, blen_, &found), found, err);
+	return serv_done(found, err, dbbuf);
+}
+
+WINFN(struct win_servent *) ws_getservbyport(int port, const char *proto)
+{
+	struct servent se, *found = NULL;
+	char *dbbuf = NULL;
+	int err = 0;
+
+	DB_LOOKUP(getservbyport_r(port, proto, &se, dbbuf, blen_, &found), found, err);
+	return serv_done(found, err, dbbuf);
+}
+
+static struct win_protoent *proto_done(struct protoent *found, int err, char *dbbuf)
+{
+	struct win_protoent *w = NULL;
+	size_t naliases, size;
+	char *cur;
+
+	if (!found) {
+		win_set_error(err == ENOMEM ? WSA_NOT_ENOUGH_MEMORY : WSANO_DATA);
+		free(dbbuf);
+		return NULL;
+	}
+	size = sizeof(*w) + 8 + list_bytes(found->p_aliases, &naliases) +
+	       strlen(found->p_name) + 1;
+	if ((w = db_block(DB_PROTO, size))) {
+		cur = DB_ALIGN((char *)(w + 1));
+		w->p_aliases = list_copy(found->p_aliases, naliases, &cur);
+		w->p_name = strcpy(cur, found->p_name);
+		w->p_proto = (short)found->p_proto;
+	}
+	free(dbbuf);
+	return w;
+}
+
+WINFN(struct win_protoent *) ws_getprotobyname(const char *name)
+{
+	struct protoent pe, *found = NULL;
+	char *dbbuf = NULL;
+	int err = 0;
+
+	if (!name) {
+		win_set_error(WSAEFAULT);
+		return NULL;
+	}
+	DB_LOOKUP(getprotobyname_r(name, &pe, dbbuf, blen_, &found), found, err);
+	return proto_done(found, err, dbbuf);
+}
+
+WINFN(struct win_protoent *) ws_getprotobynumber(int n)
+{
+	struct protoent pe, *found = NULL;
+	char *dbbuf = NULL;
+	int err = 0;
+
+	DB_LOOKUP(getprotobynumber_r(n, &pe, dbbuf, blen_, &found), found, err);
+	return proto_done(found, err, dbbuf);
 }
 
 #define E(name) { #name, 0, (void *)ws_##name }
@@ -1786,6 +2140,9 @@ static const struct builtin_export exports[] = {
 	O(WSAStartup, 115),
 	O(WSACleanup, 116),
 	O(__WSAFDIsSet, 151),
+	E(FreeAddrInfoW),
+	E(GetAddrInfoW),
+	E(GetNameInfoW),
 	E(WSAPoll),
 	E(WSARecv),
 	E(WSARecvFrom),
