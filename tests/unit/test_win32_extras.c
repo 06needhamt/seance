@@ -636,9 +636,9 @@ static void test_winsock_sockets(void)
 	UINT_PTR cli = socket(2, 1, 6);
 	arg = 1;
 	CHECK_EQ(ioctlsocket(cli, FIONBIO, &arg), 0);
-	CHECK_EQ(connect(cli, &a, sizeof(a)), -1);
-	v = WSAGetLastError();
-	CHECK(v == 10035 || v == 0);	/* WSAEWOULDBLOCK, or done at once */
+	v = connect(cli, &a, sizeof(a));
+	/* WSAEWOULDBLOCK, or done at once */
+	CHECK(v == 0 || (v == -1 && WSAGetLastError() == 10035));
 	ws.n = 1;
 	ws.s[0] = cli;
 	CHECK_EQ(select(0, NULL, &ws, NULL, &five), 1);
@@ -669,6 +669,11 @@ static void test_winsock_sockets(void)
 	rs.s[0] = cli;
 	CHECK_EQ(select(0, &rs, NULL, NULL, &zero), 0);
 	CHECK_EQ(rs.n, 0);
+	struct { LONG sec, usec; } negative = { -1, 0 };
+	rs.n = 1;
+	rs.s[0] = cli;
+	CHECK_EQ(select(0, &rs, NULL, NULL, &negative), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
 
 	/* Options, in Windows' numbering. */
 	v = 1;
@@ -710,6 +715,22 @@ static void test_winsock_sockets(void)
 	CHECK_EQ(getsockopt(cli, SOL, 0x1008, &v, &len), -1);
 	CHECK_EQ(WSAGetLastError(), 10014);
 
+	/* A blocking receive that runs out its SO_RCVTIMEO has timed out. */
+	v = 200;
+	CHECK_EQ(setsockopt(acc, SOL, 0x1006, &v, 4), 0);
+	CHECK_EQ(recv(acc, buf, sizeof(buf), 0), -1);
+	CHECK_EQ(WSAGetLastError(), 10060);	/* WSAETIMEDOUT */
+	v = 0;
+	CHECK_EQ(setsockopt(acc, SOL, 0x1006, &v, 4), 0);
+
+	/* Urgent data is POLLRDBAND to WSAPoll. */
+	CHECK_EQ(send(cli, "!", 1, 1 /* MSG_OOB */), 1);
+	struct { UINT_PTR fd; short events, revents; } oob = { acc, 0x200, 0 };
+	CHECK_EQ(WSAPoll(&oob, 1, 5000), 1);
+	CHECK_EQ(oob.revents, 0x200);
+	CHECK_EQ(recv(acc, buf, 1, 1), 1);
+	CHECK_EQ(buf[0], '!');
+
 	/* Scatter/gather, done at once. */
 	struct { ULONG len; char *buf; } wb[2] = { { 2, "ab" }, { 2, "cd" } }, rb;
 	DWORD n = 0, flags = 8;	/* MSG_WAITALL */
@@ -717,8 +738,11 @@ static void test_winsock_sockets(void)
 	CHECK_EQ(n, 4);
 	rb.len = 4;
 	rb.buf = buf;
-	CHECK_EQ(WSARecv(acc, &rb, 1, &n, &flags, NULL, NULL), 0);
-	CHECK(n == 4 && !memcmp(buf, "abcd", 4));
+	/* Only wait for all four if all four went. */
+	if (n == 4) {
+		CHECK_EQ(WSARecv(acc, &rb, 1, &n, &flags, NULL, NULL), 0);
+		CHECK(n == 4 && !memcmp(buf, "abcd", 4));
+	}
 	CHECK_EQ(WSASend(cli, wb, 1, &n, 0, (void *)buf, NULL), -1);
 	CHECK_EQ(WSAGetLastError(), 10045);
 
@@ -793,6 +817,9 @@ static void test_winsock_sockets(void)
 	/* UDP: a datagram too big for the buffer fills it and is WSAEMSGSIZE. */
 	UINT_PTR u1 = socket(2, 2, 17), u2 = socket(2, 2, 17);
 	CHECK(u1 != bad && u2 != bad);
+	/* Unbound, there is nothing to receive on: refused, not waited for. */
+	CHECK_EQ(recv(u1, buf, sizeof(buf), 0), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
 	a = lo;
 	b = lo;
 	CHECK_EQ(bind(u1, &a, sizeof(a)), 0);
@@ -811,6 +838,10 @@ static void test_winsock_sockets(void)
 	CHECK_EQ(WSAPoll(pf, 2, 5000), 2);
 	CHECK(pf[0].revents & 0x100);
 	CHECK_EQ(pf[1].revents, 4);	/* POLLNVAL */
+	/* Not a socket is ready at once, even with no timeout. */
+	pf[1].revents = 0;
+	CHECK_EQ(WSAPoll(&pf[1], 1, -1), 1);
+	CHECK_EQ(pf[1].revents, 4);
 	struct ws_addr4 from;
 	len = 8;
 	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, &from, &len), -1);

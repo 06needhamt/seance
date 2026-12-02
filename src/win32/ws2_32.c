@@ -20,6 +20,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -255,6 +256,7 @@ struct sock {
 	int fd;
 	int family, type;
 	int nonblock;
+	pthread_mutex_t lock;	/* over connecting and conn_err */
 	int connecting;		/* a non-blocking connect is under way */
 	int conn_err;		/* how it failed, once select has seen it */
 	int shut_send;		/* shutdown(SD_SEND or SD_BOTH) was called */
@@ -265,6 +267,7 @@ static void sock_destroy(struct kobject *obj)
 	struct sock *s = (struct sock *)obj;
 
 	close(s->fd);
+	pthread_mutex_destroy(&s->lock);
 	free(s);
 }
 
@@ -361,6 +364,7 @@ static SOCKET sock_new(int fd, int family, int type, int nonblock)
 		win_set_error(WSAENOBUFS);
 		return INVALID_SOCKET;
 	}
+	pthread_mutex_init(&s->lock, NULL);
 	kobj_init(&s->obj, KOBJ_SOCKET, sock_destroy);
 	s->fd = fd;
 	s->family = family;
@@ -534,6 +538,15 @@ WINFN(int) ws_bind(SOCKET h, const void *addr, int len)
 	return sock_done(s, 0);
 }
 
+/* Starts (1) or ends (0) a connect, forgetting any earlier one's failure. */
+static void sock_connect_state(struct sock *s, int connecting)
+{
+	pthread_mutex_lock(&s->lock);
+	s->connecting = connecting;
+	s->conn_err = 0;
+	pthread_mutex_unlock(&s->lock);
+}
+
 /* Waits for a blocking connect that a signal interrupted to finish. */
 static int connect_finish(int fd)
 {
@@ -561,15 +574,13 @@ WINFN(int) ws_connect(SOCKET h, const void *addr, int len)
 	if ((err = addr_in(addr, len, &ss, &sl)))
 		return sock_fail_wsa(s, err);
 	if (connect(s->fd, (struct sockaddr *)&ss, sl) == 0) {
-		s->connecting = 0;
-		s->conn_err = 0;
+		sock_connect_state(s, 0);
 		return sock_done(s, 0);
 	}
 	err = errno;
 	if (err == EINPROGRESS && s->nonblock) {
 		/* Windows says "would block" where the host says "in progress". */
-		s->connecting = 1;
-		s->conn_err = 0;
+		sock_connect_state(s, 1);
 		return sock_fail_wsa(s, WSAEWOULDBLOCK);
 	}
 	if (err == EINTR || err == EINPROGRESS) {
@@ -656,7 +667,23 @@ static int send_error(struct sock *s, int e)
 {
 	if (e == EPIPE)
 		return sock_fail_wsa(s, s->shut_send ? WSAESHUTDOWN : WSAECONNRESET);
+	/* A blocking call that ran out its SO_SNDTIMEO/SO_RCVTIMEO timed out. */
+	if (e == EAGAIN && !s->nonblock)
+		return sock_fail_wsa(s, WSAETIMEDOUT);
 	return sock_fail(s, e);
+}
+
+static int recv_error(struct sock *s, int e)
+{
+	if (e == EAGAIN && !s->nonblock)
+		return sock_fail_wsa(s, WSAETIMEDOUT);
+	return sock_fail(s, e);
+}
+
+/* A datagram socket must have an address to receive on (Windows refuses, the host waits). */
+static int recv_unbound(struct sock *s)
+{
+	return s->type == SOCK_DGRAM && !sock_bound(s);
 }
 
 static int do_sendmsg(struct sock *s, struct msghdr *m, int flags)
@@ -737,9 +764,11 @@ static int sock_recv(SOCKET h, char *buf, int len, int flags, void *from,
 	m.msg_namelen = sizeof(ss);
 	m.msg_iov = &iov;
 	m.msg_iovlen = 1;
+	if (recv_unbound(s))
+		return sock_fail_wsa(s, WSAEINVAL);
 	r = do_recvmsg(s, &m, fl);
 	if (r < 0)
-		return sock_fail(s, -r);
+		return recv_error(s, -r);
 	/* Connected stream sockets have no sender to report. */
 	if (from && m.msg_namelen && s->type != SOCK_STREAM)
 		addr_out(&ss, from, fromlen);
@@ -861,9 +890,11 @@ WINFN(int) ws_WSARecvFrom(SOCKET h, WSABUF *bufs, DWORD n, DWORD *got,
 	m.msg_namelen = sizeof(ss);
 	m.msg_iov = iov;
 	m.msg_iovlen = n;
+	if (recv_unbound(s))
+		return sock_fail_wsa(s, WSAEINVAL);
 	r = do_recvmsg(s, &m, fl);
 	if (r < 0)
-		return sock_fail(s, -r);
+		return recv_error(s, -r);
 	if (from && m.msg_namelen && s->type != SOCK_STREAM)
 		addr_out(&ss, from, fromlen);
 	if (got)
@@ -1125,9 +1156,12 @@ WINFN(int) ws_getsockopt(SOCKET h, int level, int name, char *val, int *len)
 	}
 	case OPT_ERROR:
 		/* A connect failure select already collected comes first. */
-		if (s->conn_err) {
-			v = wsa_from_errno(s->conn_err);
-			s->conn_err = 0;
+		pthread_mutex_lock(&s->lock);
+		v = s->conn_err;
+		s->conn_err = 0;
+		pthread_mutex_unlock(&s->lock);
+		if (v) {
+			v = wsa_from_errno(v);
 			break;
 		}
 		sl = sizeof(v);
@@ -1298,6 +1332,8 @@ static int poll_until(struct pollfd *p, size_t n, const struct timespec *deadlin
 struct select_entry {
 	SOCKET h;
 	struct sock *s;
+	short want;		/* the events the sets asked for */
+	int connected;		/* this wait saw its connect succeed */
 };
 
 /* Index of h in the table, adding it (with a reference) if new; -1 if not a socket. */
@@ -1316,6 +1352,8 @@ static int select_add(struct select_entry *t, struct pollfd *p, size_t *n,
 		if (!obj)
 			return -1;
 		t[i].h = h;
+		t[i].want = 0;
+		t[i].connected = 0;
 		t[i].s = (struct sock *)obj;
 		p[i].fd = t[i].s->fd;
 		p[i].events = 0;
@@ -1323,24 +1361,32 @@ static int select_add(struct select_entry *t, struct pollfd *p, size_t *n,
 		(*n)++;
 	}
 	p[i].events |= events;
+	t[i].want |= events;
 	return (int)i;
 }
 
 /*
  * Settles a connect select saw finish: whether it worked, keeping the error
  * (which reading SO_ERROR clears in the host) for getsockopt to report.
+ * Only one thread settles it. Returns whether this call found it worked.
  */
-static void select_connect(struct sock *s, struct pollfd *p)
+static int select_connect(struct sock *s, struct pollfd *p)
 {
-	int err = 0;
+	int err = 0, ok = 0;
 	socklen_t el = sizeof(err);
 
-	if (!s->connecting || !(p->revents & (POLLOUT | POLLERR | POLLHUP)))
-		return;
-	if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &el) < 0)
-		err = errno;
-	s->connecting = 0;
-	s->conn_err = err;
+	if (!(p->revents & (POLLOUT | POLLERR | POLLHUP)))
+		return 0;
+	pthread_mutex_lock(&s->lock);
+	if (s->connecting) {
+		if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &el) < 0)
+			err = errno;
+		s->connecting = 0;
+		s->conn_err = err;
+		ok = !err;
+	}
+	pthread_mutex_unlock(&s->lock);
+	return ok;
 }
 
 /*
@@ -1406,6 +1452,8 @@ WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 
 	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST))
 		return fail(WSANOTINITIALISED);
+	if (timeout && (timeout->sec < 0 || timeout->usec < 0))
+		return fail(WSAEINVAL);
 	for (int k = 0; k < 3; k++)
 		if (sets[k])
 			total += sets[k]->fd_count;
@@ -1435,13 +1483,14 @@ WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 			long long ms = (long long)timeout->sec * 1000 +
 				       (timeout->usec + 999) / 1000;
 
-			deadline_after(&deadline, ms < 0 ? 0 : ms);
+			deadline_after(&deadline, ms);
 		}
 		/*
 		 * The host reports some conditions (a hang-up, a failed
 		 * connect) whatever was asked, where Windows has nothing to
 		 * report in the sets given; such a socket is left out of the
 		 * rest of the wait, which runs to its timeout as on Windows.
+		 * A connect that worked goes back to what the sets asked.
 		 */
 		for (;;) {
 			if (poll_until(p, n, timeout ? &deadline : NULL) < 0) {
@@ -1449,13 +1498,18 @@ WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 				break;
 			}
 			for (size_t i = 0; i < n; i++)
-				select_connect(t[i].s, &p[i]);
+				t[i].connected = select_connect(t[i].s, &p[i]);
 			ready = select_results(sets, t, p, 0);
 			if (ready || (timeout && !remaining_ms(&deadline)))
 				break;
-			for (size_t i = 0; i < n; i++)
-				if (p[i].revents)
+			for (size_t i = 0; i < n; i++) {
+				if (!p[i].revents)
+					continue;
+				if (t[i].connected)
+					p[i].events = t[i].want;
+				else
 					p[i].fd = -1;
+			}
 		}
 	}
 	if (!ret)
@@ -1491,21 +1545,33 @@ typedef struct {
 #define WIN_POLLRDBAND  0x0200
 #define WIN_POLLPRI     0x0400
 
-static const struct { short win, host; } poll_bits[] = {
-	{ WIN_POLLERR, POLLERR }, { WIN_POLLHUP, POLLHUP },
-	{ WIN_POLLNVAL, POLLNVAL }, { WIN_POLLWRNORM, POLLOUT },
-	{ WIN_POLLWRBAND, POLLWRBAND }, { WIN_POLLRDNORM, POLLIN },
-	{ WIN_POLLRDBAND, POLLRDBAND }, { WIN_POLLPRI, POLLPRI },
-};
-
-static short poll_map(short bits, int to_host)
+/*
+ * Requested events into the host's. Urgent TCP data is POLLPRI to the host
+ * and POLLRDBAND to Winsock, which doesn't report POLLPRI.
+ */
+static short poll_events_in(short w)
 {
-	short out = 0;
+	short h = 0;
 
-	for (size_t i = 0; i < sizeof(poll_bits) / sizeof(poll_bits[0]); i++)
-		if (bits & (to_host ? poll_bits[i].win : poll_bits[i].host))
-			out |= to_host ? poll_bits[i].host : poll_bits[i].win;
-	return out;
+	if (w & WIN_POLLRDNORM) h |= POLLIN;
+	if (w & (WIN_POLLRDBAND | WIN_POLLPRI)) h |= POLLPRI;
+	if (w & WIN_POLLWRNORM) h |= POLLOUT;
+	if (w & WIN_POLLWRBAND) h |= POLLWRBAND;
+	return h;
+}
+
+static short poll_events_out(short h)
+{
+	short w = 0;
+
+	if (h & POLLIN) w |= WIN_POLLRDNORM;
+	if (h & POLLPRI) w |= WIN_POLLRDBAND;
+	if (h & POLLOUT) w |= WIN_POLLWRNORM;
+	if (h & POLLWRBAND) w |= WIN_POLLWRBAND;
+	if (h & POLLERR) w |= WIN_POLLERR;
+	if (h & POLLHUP) w |= WIN_POLLHUP;
+	if (h & POLLNVAL) w |= WIN_POLLNVAL;
+	return w;
 }
 
 WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
@@ -1513,7 +1579,7 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 	struct sock **socks;
 	struct pollfd *p;
 	struct timespec deadline;
-	int ret = 0;
+	int ret = 0, invalid = 0;
 
 	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST))
 		return fail(WSANOTINITIALISED);
@@ -1535,10 +1601,15 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 		socks[i] = (struct sock *)obj;
 		/* What isn't a socket is reported as such, as poll does. */
 		p[i].fd = obj ? socks[i]->fd : -1;
-		p[i].events = poll_map(fds[i].events, 1);
-		if (!obj)
+		p[i].events = poll_events_in(fds[i].events);
+		if (!obj) {
 			fds[i].revents = WIN_POLLNVAL;
+			invalid = 1;
+		}
 	}
+	/* An entry that isn't a socket is ready at once, as poll has it. */
+	if (invalid)
+		timeout = 0;
 	if (timeout >= 0)
 		deadline_after(&deadline, timeout);
 	if (poll_until(p, n, timeout >= 0 ? &deadline : NULL) < 0)
@@ -1546,7 +1617,7 @@ WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
 	else
 		for (ULONG i = 0; i < n; i++) {
 			if (socks[i])
-				fds[i].revents = poll_map(p[i].revents, 0);
+				fds[i].revents = poll_events_out(p[i].revents);
 			if (fds[i].revents)
 				ret++;
 		}
@@ -1776,6 +1847,12 @@ WINFN(int) ws_GetAddrInfoW(const WCHAR *node, const WCHAR *service,
 		w = utf8_to_utf16_dup(a->ai_canonname);
 		free(a->ai_canonname);
 		a->ai_canonname = (char *)w;
+		if (!w) {
+			ws_freeaddrinfo(*res);
+			*res = NULL;
+			err = WSA_NOT_ENOUGH_MEMORY;
+			break;
+		}
 	}
 	if (err)
 		win_set_error(err);
@@ -1882,19 +1959,47 @@ struct win_protoent {
 };
 
 enum { DB_HOST, DB_SERV, DB_PROTO, DB_KINDS };
-static __thread void *db_entry[DB_KINDS];
+
+/* Each thread's entries, freed when the thread ends. */
+static pthread_key_t db_key;
+static pthread_once_t db_once = PTHREAD_ONCE_INIT;
+
+static void db_free(void *entries)
+{
+	void **e = entries;
+
+	for (int k = 0; k < DB_KINDS; k++)
+		free(e[k]);
+	free(e);
+}
+
+static void db_key_make(void)
+{
+	pthread_key_create(&db_key, db_free);
+}
 
 /* A block for this thread's entry of a kind, replacing the last one. */
 static void *db_block(int kind, size_t size)
 {
-	void *p = calloc(1, size);
+	void **e, *p;
 
+	pthread_once(&db_once, db_key_make);
+	e = pthread_getspecific(db_key);
+	if (!e) {
+		e = calloc(DB_KINDS, sizeof(*e));
+		if (!e || pthread_setspecific(db_key, e)) {
+			free(e);
+			win_set_error(WSA_NOT_ENOUGH_MEMORY);
+			return NULL;
+		}
+	}
+	p = calloc(1, size);
 	if (!p) {
 		win_set_error(WSA_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
-	free(db_entry[kind]);
-	db_entry[kind] = p;
+	free(e[kind]);
+	e[kind] = p;
 	return p;
 }
 
