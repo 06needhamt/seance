@@ -1964,6 +1964,30 @@ static void test_shell_ui(void)
 		ci.lpVerb = "paste";
 		CHECK(bg->lpVtbl->InvokeCommand(bg, &ci) == S_OK);
 		CHECK(exists("ui/Copy of a.txt"));
+		/* An HDROP that ends after a.txt's terminator, with no empty
+		 * string closing the list, is refused: nothing is pasted. */
+		BOOL (WINAPI *open_clip)(HWND) = mod_get_proc(u32, "OpenClipboard");
+		BOOL (WINAPI *empty_clip)(void) =
+			mod_get_proc(u32, "EmptyClipboard");
+		HANDLE (WINAPI *set_data)(UINT, HANDLE) =
+			mod_get_proc(u32, "SetClipboardData");
+		BOOL (WINAPI *close_clip)(void) =
+			mod_get_proc(u32, "CloseClipboard");
+		static const char cut_list[] = "C:\\ui\\a.txt";	/* one NUL */
+		HGLOBAL th = galloc(0x42, sizeof(DROPFILES) + sizeof(cut_list));
+		DROPFILES *tf = th ? glock(th) : NULL;
+		CHECK(tf != NULL);
+		if (tf) {
+			tf->pFiles = sizeof(DROPFILES);
+			memcpy(tf + 1, cut_list, sizeof(cut_list));
+			gunlock(th);
+			CHECK(open_clip(NULL) && empty_clip());
+			CHECK(set_data(CF_HDROP, th) != NULL);
+			CHECK(close_clip());
+			ci.lpVerb = "paste";
+			CHECK(FAILED(bg->lpVtbl->InvokeCommand(bg, &ci)));
+			CHECK(!exists("ui/Copy (2) of a.txt"));
+		}
 		ci.lpVerb = "delete";
 		CHECK(bg->lpVtbl->InvokeCommand(bg, &ci) == E_INVALIDARG);
 		bg->lpVtbl->Release(bg);
