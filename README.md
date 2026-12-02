@@ -20,7 +20,7 @@ Work is split into phases; see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION
 |---|---|---|
 | 0 | Build skeleton, Win32 headers, ABI cross-check, CLI skeleton | done |
 | 1 | PE loader and `info` | done |
-| 2 | Win32 runtime (TEB, SEH, threads, stub DLLs) | done: TEB, built-in DLLs, kernel32 (including SRW locks, condition variables, `InitOnce`, interlocked lists and thread-pool timers, waits and work), ntdll, SEH dispatch, delay-load binding, the msvcrt-family CRT (math, string, stdio, low-level I/O, `_findfirst`, `_stat`, startup, 64-bit helpers, `__try`/`__except`, setjmp/longjmp, C++ exceptions and RTTI, printf dialect), headless user32, gdi32 and advapi32 (registry, security), version, ole32, oleaut32, shell32, comctl32, comdlg32, and offline ws2_32, crtdll, psapi, bcrypt, ncrypt, crypt32, d3d9, dxva2, d3d11 and dxgi; ddraw, dsound, dinput and dinput8 with no hardware behind them, an offline wininet (which still parses URLs) and urlmon, gdiplus without drawing, iphlpapi with no network adapters and msimg32; 3DNow! emulated for codecs that use it without asking the CPU |
+| 2 | Win32 runtime (TEB, SEH, threads, stub DLLs) | done: TEB, built-in DLLs, kernel32 (including SRW locks, condition variables, `InitOnce`, interlocked lists and thread-pool timers, waits and work), ntdll, SEH dispatch, delay-load binding, the msvcrt-family CRT (math, string, stdio, low-level I/O, `_findfirst`, `_stat`, startup, 64-bit helpers, `__try`/`__except`, setjmp/longjmp, C++ exceptions and RTTI, printf dialect), headless user32, gdi32 and advapi32 (registry, security), version, ole32, oleaut32, shell32, comctl32, comdlg32, ws2_32 over host sockets, and offline crtdll, psapi, bcrypt, ncrypt, crypt32, d3d9, dxva2, d3d11 and dxgi; ddraw, dsound, dinput and dinput8 with no hardware behind them, an offline wininet (which still parses URLs) and urlmon, gdiplus without drawing, iphlpapi with no network adapters and msimg32; 3DNow! emulated for codecs that use it without asking the CPU |
 | 3 | VfW layer and `probe` | done: driver lifecycle, ICM API (including ICSeqCompressFrame*, ICImageCompress/ICImageDecompress and DrawDib*), winmm/msvfw32 built-ins, `probe`, `list` |
 | 4 | AVI / Y4M I/O, `decode` and `encode` | done: AVI reader and writer, Y4M/BMP/raw input and output, `avi`, `convert`, `decode`, `encode` |
 | 5 | Hardening and CI | done: DLL memory below 2 GB, crash and hang reports, SSE/FPU fixture, fuzzing, samples run, CI |
@@ -521,9 +521,13 @@ comdlg32 are built in too, headless:
 - **bcrypt:** just the `RNG` provider and `BCryptGenRandom`; other algorithms
   are not found.
 - **crypt32:** certificate stores that are always empty.
-- **ws2_32, wsock32:** Winsock for a machine with no network. It starts,
-  converts byte order and address text, and resolves numeric addresses, but
-  `socket` fails as if the network were down and names don't resolve.
+- **ws2_32, wsock32:** Winsock over the host's sockets: TCP, UDP and raw
+  sockets over IPv4 and IPv6, blocking or not, `select`, `WSAPoll` and the
+  synchronous `WSASend`/`WSARecv` family, with Windows' option numbers,
+  flags and error codes. Names, services and protocols (`getaddrinfo`,
+  `GetAddrInfoW`, `getnameinfo`, `gethostbyname` and the rest) go to the
+  host's resolver; the machine's own name stands for the host's. There is
+  no overlapped I/O or `WSAEventSelect`.
 - **ncrypt:** bcrypt's random numbers; there is no key storage provider.
 - **crtdll:** the C runtime of Windows NT 3.x and 4.0 (msvidc32.dll and
   mcmjpg32.dll use it): msvcrt's functions, and its data under crtdll's own

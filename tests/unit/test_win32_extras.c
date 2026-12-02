@@ -8,6 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
+#include <netdb.h>
+/* The tests call Winsock's own byte-order functions by these names. */
+#undef htons
+#undef ntohs
+#undef htonl
+#undef ntohl
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -421,7 +427,6 @@ static void test_msvcrt(void)
 
 #define WSAEINVAL 10022
 #define WSAENOTSOCK 10038
-#define WSAENETDOWN 10050
 #define WSANOTINITIALISED 10093
 #define WSAHOST_NOT_FOUND 11001
 
@@ -463,9 +468,7 @@ static void test_winsock(void)
 	CHECK_EQ(data.ver, 0x0202);
 	CHECK_EQ(data.high, 0x0202);
 
-	/* There is no network: no socket can be made, and no handle is one. */
-	CHECK_EQ(socket(2, 1, 6), ~(UINT_PTR)0);
-	CHECK_EQ(WSAGetLastError(), WSAENETDOWN);
+	/* An unknown family, and handles that aren't sockets. */
 	CHECK_EQ(socket(99, 1, 0), ~(UINT_PTR)0);
 	CHECK_EQ(WSAGetLastError(), 10047);	/* WSAEAFNOSUPPORT */
 	CHECK_EQ(closesocket(5), -1);
@@ -491,7 +494,7 @@ static void test_winsock(void)
 	      !memcmp(h->addrs[0], "\x0a\x01\x02\x03", 4) && !h->addrs[1] &&
 	      !strcmp(h->name, "10.1.2.3"));
 	CHECK(gethostbyname("example.invalid") == NULL);
-	CHECK_EQ(WSAGetLastError(), WSAHOST_NOT_FOUND);
+	CHECK(WSAGetLastError() == WSAHOST_NOT_FOUND || WSAGetLastError() == 11002);
 
 	/*
 	 * Codecs import wsock32 by ordinal (wmsdmoe2.dll: 8, htonl); its
@@ -519,7 +522,7 @@ static void test_winsock(void)
 	CHECK_EQ(gethostname(host, sizeof(host)), 0);
 	CHECK(host[0] != 0);
 
-	/* Numeric addresses resolve; names don't. */
+	/* Numeric addresses resolve. */
 	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } *ai = NULL;
 	void *res = NULL;
 	CHECK_EQ(getaddrinfo("10.1.2.3", "8080", NULL, &res), 0);
@@ -535,19 +538,613 @@ static void test_winsock(void)
 		CHECK_EQ(sa->port, htons(8080));
 		CHECK(sa->addr[0] == 10 && sa->addr[3] == 3);
 		CHECK_EQ(getnameinfo(ai->addr, (int)ai->len, name, sizeof(name), serv,
-				     sizeof(serv), 3), 0);
+				     sizeof(serv), 3 | 8), 0);
 		CHECK_STR(name, "10.1.2.3");
 		CHECK_STR(serv, "8080");
 		freeaddrinfo(res);
 	}
-	CHECK_EQ(getaddrinfo("example.invalid", "80", NULL, &res), WSAHOST_NOT_FOUND);
+	CHECK_EQ(getaddrinfo("10.1.2.3", "no-such-service", NULL, &res), 10109);
 	CHECK(res == NULL);
-	CHECK_EQ(getaddrinfo("10.1.2.3", "http", NULL, &res), 10109);
 
 	CHECK_EQ(WSACleanup(), 0);
 	CHECK_EQ(WSACleanup(), -1);
 	if (alias)
 		mod_free(alias);
+	mod_free(m);
+}
+
+/* Real sockets, over loopback. */
+
+struct ws_addr4 {
+	short family;
+	unsigned short port;
+	BYTE addr[4];
+	BYTE zero[8];
+};
+
+struct ws_fdset {
+	UINT n;
+	UINT_PTR s[64];
+};
+
+static void test_winsock_sockets(void)
+{
+	struct module *m = mod_load("ws2_32.dll", NULL);
+	CHECK(m != NULL);
+	if (!m)
+		return;
+	FN(m, int, WSAStartup, WORD, void *);
+	FN(m, int, WSACleanup, void);
+	FN(m, int, WSAGetLastError, void);
+	FN(m, UINT_PTR, socket, int, int, int);
+	FN(m, int, closesocket, UINT_PTR);
+	FN(m, int, bind, UINT_PTR, const void *, int);
+	FN(m, int, listen, UINT_PTR, int);
+	FN(m, UINT_PTR, accept, UINT_PTR, void *, int *);
+	FN(m, int, connect, UINT_PTR, const void *, int);
+	FN(m, int, send, UINT_PTR, const char *, int, int);
+	FN(m, int, recv, UINT_PTR, char *, int, int);
+	FN(m, int, sendto, UINT_PTR, const char *, int, int, const void *, int);
+	FN(m, int, recvfrom, UINT_PTR, char *, int, int, void *, int *);
+	FN(m, int, shutdown, UINT_PTR, int);
+	FN(m, int, getsockname, UINT_PTR, void *, int *);
+	FN(m, int, getpeername, UINT_PTR, void *, int *);
+	FN(m, int, setsockopt, UINT_PTR, int, int, const void *, int);
+	FN(m, int, getsockopt, UINT_PTR, int, int, void *, int *);
+	FN(m, int, ioctlsocket, UINT_PTR, LONG, ULONG *);
+	FN(m, int, select, int, void *, void *, void *, const void *);
+	FN(m, int, WSAPoll, void *, ULONG, int);
+	FN(m, int, WSASend, UINT_PTR, const void *, DWORD, DWORD *, DWORD, void *, void *);
+	FN(m, int, WSARecv, UINT_PTR, void *, DWORD, DWORD *, DWORD *, void *, void *);
+	FN(m, int, getaddrinfo, const char *, const char *, const void *, void **);
+	FN(m, void, freeaddrinfo, void *);
+	struct { WORD ver, high; char d[257], s[129]; unsigned short a, b; char *v; } data;
+	const UINT_PTR bad = ~(UINT_PTR)0;
+	const LONG FIONBIO = (LONG)0x8004667e, FIONREAD = (LONG)0x4004667f;
+	const int SOL = 0xffff;
+	struct { LONG sec, usec; } five = { 5, 0 }, zero = { 0, 0 };
+	struct ws_addr4 lo = { 2, 0, { 127, 0, 0, 1 }, { 0 } }, a, b;
+	struct ws_fdset rs, ws, es;
+	ULONG arg;
+	char buf[64];
+	int len, v;
+
+	CHECK_EQ(WSAStartup(0x0202, &data), 0);
+
+	/* A TCP listener on a port of the host's choosing. */
+	UINT_PTR srv = socket(2, 1, 6);
+	CHECK(srv != bad);
+	UINT_PTR u = socket(2, 1, 6);
+	CHECK_EQ(listen(u, 5), -1);	/* not bound */
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+	len = sizeof(a);
+	CHECK_EQ(getsockname(u, &a, &len), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+	CHECK_EQ(closesocket(u), 0);
+	CHECK_EQ(bind(srv, &lo, 8), -1);
+	CHECK_EQ(WSAGetLastError(), 10014);	/* WSAEFAULT: too short */
+	CHECK_EQ(bind(srv, &lo, sizeof(lo)), 0);
+	len = 8;
+	CHECK_EQ(getsockname(srv, &a, &len), -1);
+	CHECK_EQ(WSAGetLastError(), 10014);
+	len = sizeof(a);
+	CHECK_EQ(getsockname(srv, &a, &len), 0);
+	CHECK(len == 16 && a.family == 2 && a.port != 0 && a.addr[0] == 127);
+	CHECK_EQ(listen(srv, 5), 0);
+
+	/* A non-blocking connect would block, then select finds it writable. */
+	UINT_PTR cli = socket(2, 1, 6);
+	arg = 1;
+	CHECK_EQ(ioctlsocket(cli, FIONBIO, &arg), 0);
+	v = connect(cli, &a, sizeof(a));
+	/* WSAEWOULDBLOCK, or done at once */
+	CHECK(v == 0 || (v == -1 && WSAGetLastError() == 10035));
+	ws.n = 1;
+	ws.s[0] = cli;
+	CHECK_EQ(select(0, NULL, &ws, NULL, &five), 1);
+	CHECK(ws.n == 1 && ws.s[0] == cli);
+	len = sizeof(b);
+	UINT_PTR acc = accept(srv, &b, &len);
+	CHECK(acc != bad);
+	CHECK(len == 16 && b.family == 2 && b.addr[0] == 127);
+	len = sizeof(b);
+	CHECK_EQ(getpeername(cli, &b, &len), 0);
+	CHECK(b.port == a.port);
+
+	/* Data both ways, peeked, counted and read. */
+	CHECK_EQ(send(cli, "hello", 5, 0), 5);
+	rs.n = 1;
+	rs.s[0] = acc;
+	CHECK_EQ(select(0, &rs, NULL, NULL, &five), 1);
+	CHECK_EQ(ioctlsocket(acc, FIONREAD, &arg), 0);
+	CHECK_EQ(arg, 5);
+	CHECK_EQ(recv(acc, buf, 2, 2 /* MSG_PEEK */), 2);
+	CHECK_EQ(recv(acc, buf, sizeof(buf), 0), 5);
+	CHECK(!memcmp(buf, "hello", 5));
+	CHECK_EQ(recv(acc, buf, 1, 0x40), -1);	/* no such flag on Windows */
+	CHECK_EQ(WSAGetLastError(), 10045);	/* WSAEOPNOTSUPP */
+	CHECK_EQ(recv(cli, buf, sizeof(buf), 0), -1);	/* nothing yet */
+	CHECK_EQ(WSAGetLastError(), 10035);
+	rs.n = 1;
+	rs.s[0] = cli;
+	CHECK_EQ(select(0, &rs, NULL, NULL, &zero), 0);
+	CHECK_EQ(rs.n, 0);
+	struct { LONG sec, usec; } negative = { -1, 0 };
+	rs.n = 1;
+	rs.s[0] = cli;
+	CHECK_EQ(select(0, &rs, NULL, NULL, &negative), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+
+	/* Options, in Windows' numbering. */
+	v = 1;
+	CHECK_EQ(setsockopt(cli, 6, 1 /* TCP_NODELAY */, &v, 4), 0);
+	v = 0;
+	len = 4;
+	CHECK_EQ(getsockopt(cli, 6, 1, &v, &len), 0);
+	CHECK(v != 0 && len == 4);
+	v = 65536;
+	CHECK_EQ(setsockopt(cli, SOL, 0x1002 /* SO_RCVBUF */, &v, 4), 0);
+	v = 0;
+	CHECK_EQ(getsockopt(cli, SOL, 0x1002, &v, &len), 0);
+	CHECK_EQ(v, 65536);
+	CHECK_EQ(getsockopt(cli, SOL, 0x1008 /* SO_TYPE */, &v, &len), 0);
+	CHECK_EQ(v, 1);
+	struct { unsigned short onoff, secs; } lg = { 1, 3 };
+	CHECK_EQ(setsockopt(cli, SOL, 0x80 /* SO_LINGER */, &lg, sizeof(lg)), 0);
+	memset(&lg, 0, sizeof(lg));
+	len = sizeof(lg);
+	CHECK_EQ(getsockopt(cli, SOL, 0x80, &lg, &len), 0);
+	CHECK(lg.onoff == 1 && lg.secs == 3 && len == 4);
+	len = 4;
+	CHECK_EQ(getsockopt(cli, SOL, ~0x80 /* SO_DONTLINGER */, &v, &len), 0);
+	CHECK_EQ(v, 0);
+	v = 1;
+	CHECK_EQ(setsockopt(cli, SOL, ~0x80, &v, 4), 0);
+	CHECK_EQ(getsockopt(cli, SOL, 0x80, &lg, &len), 0);
+	CHECK_EQ(lg.onoff, 0);
+	v = 1500;
+	CHECK_EQ(setsockopt(cli, SOL, 0x1006 /* SO_RCVTIMEO */, &v, 4), 0);
+	v = 0;
+	CHECK_EQ(getsockopt(cli, SOL, 0x1006, &v, &len), 0);
+	CHECK_EQ(v, 1500);
+	CHECK_EQ(getsockopt(cli, 1234, 1, &v, &len), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+	CHECK_EQ(getsockopt(cli, SOL, 0x7777, &v, &len), -1);
+	CHECK_EQ(WSAGetLastError(), 10042);	/* WSAENOPROTOOPT */
+	len = 2;
+	CHECK_EQ(getsockopt(cli, SOL, 0x1008, &v, &len), -1);
+	CHECK_EQ(WSAGetLastError(), 10014);
+
+	/* A blocking receive that runs out its SO_RCVTIMEO has timed out. */
+	v = 200;
+	CHECK_EQ(setsockopt(acc, SOL, 0x1006, &v, 4), 0);
+	CHECK_EQ(recv(acc, buf, sizeof(buf), 0), -1);
+	CHECK_EQ(WSAGetLastError(), 10060);	/* WSAETIMEDOUT */
+	v = 0;
+	CHECK_EQ(setsockopt(acc, SOL, 0x1006, &v, 4), 0);
+
+	/* Urgent data is POLLRDBAND to WSAPoll. */
+	CHECK_EQ(send(cli, "!", 1, 1 /* MSG_OOB */), 1);
+	struct { UINT_PTR fd; short events, revents; } oob = { acc, 0x200, 0 };
+	CHECK_EQ(WSAPoll(&oob, 1, 5000), 1);
+	CHECK_EQ(oob.revents, 0x200);
+	CHECK_EQ(recv(acc, buf, 1, 1), 1);
+	CHECK_EQ(buf[0], '!');
+
+	/* Scatter/gather, done at once. */
+	struct { ULONG len; char *buf; } wb[2] = { { 2, "ab" }, { 2, "cd" } }, rb;
+	DWORD n = 0, flags = 8;	/* MSG_WAITALL */
+	CHECK_EQ(WSASend(cli, wb, 2, &n, 0, NULL, NULL), 0);
+	CHECK_EQ(n, 4);
+	rb.len = 4;
+	rb.buf = buf;
+	/* Only wait for all four if all four went. */
+	if (n == 4) {
+		CHECK_EQ(WSARecv(acc, &rb, 1, &n, &flags, NULL, NULL), 0);
+		CHECK(n == 4 && !memcmp(buf, "abcd", 4));
+	}
+	CHECK_EQ(WSASend(cli, wb, 1, &n, 0, (void *)buf, NULL), -1);
+	CHECK_EQ(WSAGetLastError(), 10045);
+
+	/* After SD_SEND the peer reads the end, and sending is refused. */
+	CHECK_EQ(shutdown(cli, 1), 0);
+	CHECK_EQ(recv(acc, buf, sizeof(buf), 0), 0);
+	CHECK_EQ(send(cli, "x", 1, 0), -1);
+	CHECK_EQ(WSAGetLastError(), 10058);	/* WSAESHUTDOWN */
+	CHECK_EQ(closesocket(acc), 0);
+	CHECK_EQ(closesocket(acc), -1);
+	CHECK_EQ(WSAGetLastError(), WSAENOTSOCK);
+	CHECK_EQ(closesocket(cli), 0);
+
+	/*
+	 * A refused non-blocking connect is an exception, not writable, and
+	 * SO_ERROR says why, once. A bound socket that isn't listening refuses.
+	 */
+	UINT_PTR quiet = socket(2, 1, 6);
+	struct ws_addr4 q = lo;
+	CHECK_EQ(bind(quiet, &q, sizeof(q)), 0);
+	len = sizeof(q);
+	CHECK_EQ(getsockname(quiet, &q, &len), 0);
+	cli = socket(2, 1, 6);
+	arg = 1;
+	CHECK_EQ(ioctlsocket(cli, FIONBIO, &arg), 0);
+	CHECK_EQ(connect(cli, &q, sizeof(q)), -1);
+	v = WSAGetLastError();
+	CHECK(v == 10035 || v == 10061);
+	if (v == 10035) {
+		ws.n = 1;
+		ws.s[0] = cli;
+		es = ws;
+		CHECK_EQ(select(0, NULL, &ws, &es, &five), 1);
+		CHECK(ws.n == 0 && es.n == 1 && es.s[0] == cli);
+		len = 4;
+		CHECK_EQ(getsockopt(cli, SOL, 0x1007 /* SO_ERROR */, &v, &len), 0);
+		CHECK_EQ(v, 10061);	/* WSAECONNREFUSED */
+		CHECK_EQ(getsockopt(cli, SOL, 0x1007, &v, &len), 0);
+		CHECK_EQ(v, 0);
+	}
+	CHECK_EQ(closesocket(cli), 0);
+
+	/*
+	 * Waited on for writing alone, a refused connect never shows, and
+	 * select sleeps out its timeout rather than returning at once
+	 * (FFmpeg's connect loop waits this way).
+	 */
+	cli = socket(2, 1, 6);
+	arg = 1;
+	CHECK_EQ(ioctlsocket(cli, FIONBIO, &arg), 0);
+	connect(cli, &q, sizeof(q));
+	struct { LONG sec, usec; } quarter = { 0, 250000 };
+	struct timespec t0, t1;
+	ws.n = 1;
+	ws.s[0] = cli;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	CHECK_EQ(select(0, NULL, &ws, NULL, &quarter), 0);
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	CHECK((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000 >= 200);
+	CHECK_EQ(ws.n, 0);
+	es.n = 1;
+	es.s[0] = cli;
+	CHECK_EQ(select(0, NULL, NULL, &es, &five), 1);
+	CHECK_EQ(closesocket(cli), 0);
+	cli = socket(2, 1, 6);	/* and a blocking one fails outright */
+	CHECK_EQ(connect(cli, &q, sizeof(q)), -1);
+	CHECK_EQ(WSAGetLastError(), 10061);
+	CHECK_EQ(closesocket(cli), 0);
+	CHECK_EQ(closesocket(quiet), 0);
+	CHECK_EQ(closesocket(srv), 0);
+
+	/* UDP: a datagram too big for the buffer fills it and is WSAEMSGSIZE. */
+	UINT_PTR u1 = socket(2, 2, 17), u2 = socket(2, 2, 17);
+	CHECK(u1 != bad && u2 != bad);
+	/* Unbound, there is nothing to receive on: refused, not waited for. */
+	CHECK_EQ(recv(u1, buf, sizeof(buf), 0), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+	a = lo;
+	b = lo;
+	CHECK_EQ(bind(u1, &a, sizeof(a)), 0);
+	CHECK_EQ(bind(u2, &b, sizeof(b)), 0);
+	len = sizeof(a);
+	CHECK_EQ(getsockname(u1, &a, &len), 0);
+	len = sizeof(b);
+	CHECK_EQ(getsockname(u2, &b, &len), 0);
+	len = 4;
+	CHECK_EQ(getsockopt(u1, SOL, 0x2003 /* SO_MAX_MSG_SIZE */, &v, &len), 0);
+	CHECK_EQ(v, 65507);
+	CHECK_EQ(sendto(u2, "0123456789", 10, 0, &a, sizeof(a)), 10);
+	struct { UINT_PTR fd; short events, revents; } pf[2] = {
+		{ u1, 0x100 /* POLLRDNORM */, 0 }, { 12345, 0x100, 0 },
+	};
+	CHECK_EQ(WSAPoll(pf, 2, 5000), 2);
+	CHECK(pf[0].revents & 0x100);
+	CHECK_EQ(pf[1].revents, 4);	/* POLLNVAL */
+	/* An array with no socket at all is refused, even with no timeout. */
+	CHECK_EQ(WSAPoll(&pf[1], 1, -1), -1);
+	CHECK_EQ(WSAGetLastError(), 10022);
+	/* Beside a socket that isn't ready, it still returns at once. */
+	struct { UINT_PTR fd; short events, revents; } pq[2] = {
+		{ u1, 0x100, 0 }, { 12345, 0x100, 0 },
+	};
+	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, NULL, NULL), 10);
+	CHECK_EQ(WSAPoll(pq, 2, -1), 1);
+	CHECK_EQ(pq[0].revents, 0);
+	CHECK_EQ(pq[1].revents, 4);
+	CHECK_EQ(sendto(u2, "0123456789", 10, 0, &a, sizeof(a)), 10);
+	struct ws_addr4 from;
+	len = 8;
+	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, &from, &len), -1);
+	CHECK_EQ(WSAGetLastError(), 10014);
+	memset(buf, 0, sizeof(buf));
+	len = sizeof(from);
+	CHECK_EQ(recvfrom(u1, buf, 4, 0, &from, &len), -1);
+	CHECK_EQ(WSAGetLastError(), 10040);	/* WSAEMSGSIZE */
+	CHECK(!memcmp(buf, "0123", 4));
+	CHECK_EQ(sendto(u2, "abc", 3, 0, &a, sizeof(a)), 3);
+	len = sizeof(from);
+	memset(&from, 0, sizeof(from));
+	CHECK_EQ(recvfrom(u1, buf, sizeof(buf), 0, &from, &len), 3);
+	CHECK(len == 16 && from.family == 2 && from.port == b.port);
+	arg = 1;
+	CHECK_EQ(ioctlsocket(u1, FIONBIO, &arg), 0);
+	CHECK_EQ(recv(u1, buf, sizeof(buf), 0), -1);
+	CHECK_EQ(WSAGetLastError(), 10035);
+	CHECK_EQ(ioctlsocket(u1, 0x1234, &arg), -1);
+	CHECK_EQ(WSAGetLastError(), WSAEINVAL);
+	CHECK_EQ(closesocket(u1), 0);
+	CHECK_EQ(closesocket(u2), 0);
+
+	/* IPv6 sockets are IPv6-only unless asked otherwise, as on Windows. */
+	UINT_PTR s6 = socket(23, 1, 6);
+	if (s6 != bad) {
+		v = 0;
+		len = 4;
+		CHECK_EQ(getsockopt(s6, 41, 27 /* IPV6_V6ONLY */, &v, &len), 0);
+		CHECK_EQ(v, 1);
+		CHECK_EQ(closesocket(s6), 0);
+	}
+
+	/*
+	 * localhost, asked for as IPv4 (a host may list ::1 first), but not
+	 * as a numeric address.
+	 */
+	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } *ai;
+	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } hints;
+	void *res = NULL;
+	memset(&hints, 0, sizeof(hints));
+	hints.family = 2;
+	CHECK_EQ(getaddrinfo("localhost", "80", &hints, &res), 0);
+	ai = res;
+	CHECK(ai && ai->family == 2 && ((struct ws_addr4 *)ai->addr)->addr[0] == 127);
+	freeaddrinfo(res);
+	memset(&hints, 0, sizeof(hints));
+	hints.flags = 4;	/* AI_NUMERICHOST */
+	CHECK_EQ(getaddrinfo("localhost", "80", &hints, &res), WSAHOST_NOT_FOUND);
+
+	/* Sockets want WSAStartup like everything else. */
+	CHECK_EQ(WSACleanup(), 0);
+	CHECK_EQ(socket(2, 1, 6), bad);
+	CHECK_EQ(WSAGetLastError(), WSANOTINITIALISED);
+	mod_free(m);
+}
+
+/*
+ * Two selects waiting on the exceptions of one socket whose connect is still
+ * pending: whichever settles the connect, both go on waiting for urgent data.
+ * A listener with a full accept queue keeps the connect pending until the
+ * queue is drained, so both are in their wait before it completes.
+ */
+static int (WINAPI *shared_select)(int, void *, void *, void *, const void *);
+static UINT_PTR shared_sock;
+
+static DWORD WINAPI shared_select_thread(LPVOID arg)
+{
+	struct ws_fdset es = { 1, { shared_sock } };
+	struct { LONG sec, usec; } t = { 10, 0 };
+
+	return (DWORD)shared_select(0, NULL, NULL, &es, &t);
+}
+
+static void test_winsock_select_shared(void)
+{
+	struct module *m = mod_load("ws2_32.dll", NULL);
+	struct module *k = mod_load("kernel32.dll", NULL);
+	CHECK(m != NULL && k != NULL);
+	if (!m || !k)
+		return;
+	FN(m, int, WSAStartup, WORD, void *);
+	FN(m, int, WSACleanup, void);
+	FN(m, UINT_PTR, socket, int, int, int);
+	FN(m, int, closesocket, UINT_PTR);
+	FN(m, int, bind, UINT_PTR, const void *, int);
+	FN(m, int, listen, UINT_PTR, int);
+	FN(m, UINT_PTR, accept, UINT_PTR, void *, int *);
+	FN(m, int, connect, UINT_PTR, const void *, int);
+	FN(m, int, getsockname, UINT_PTR, void *, int *);
+	FN(m, int, ioctlsocket, UINT_PTR, LONG, ULONG *);
+	FN(m, int, send, UINT_PTR, const char *, int, int);
+	FN(m, int, recv, UINT_PTR, char *, int, int);
+	FN(k, HANDLE, CreateThread, LPSECURITY_ATTRIBUTES, SIZE_T,
+	   LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+	FN(k, DWORD, WaitForSingleObject, HANDLE, DWORD);
+	FN(k, BOOL, GetExitCodeThread, HANDLE, LPDWORD);
+	FN(k, BOOL, CloseHandle, HANDLE);
+	struct { WORD ver, high; char d[257], s[129]; unsigned short a, b; char *v; } data;
+	struct ws_addr4 lo = { 2, 0, { 127, 0, 0, 1 }, { 0 } }, a;
+	ULONG arg = 1;
+	char c = 0;
+	int len = sizeof(a);
+
+	CHECK_EQ(WSAStartup(0x0202, &data), 0);
+	shared_select = (void *)get(m, "select");
+	UINT_PTR srv = socket(2, 1, 6), fill = socket(2, 1, 6);
+	CHECK_EQ(bind(srv, &lo, sizeof(lo)), 0);
+	CHECK_EQ(listen(srv, 0), 0);
+	CHECK_EQ(getsockname(srv, &a, &len), 0);
+	/* One connection fills the queue; the next one waits behind it. */
+	CHECK_EQ(connect(fill, &a, sizeof(a)), 0);
+	shared_sock = socket(2, 1, 6);
+	CHECK_EQ(ioctlsocket(shared_sock, 0x8004667e /* FIONBIO */, &arg), 0);
+	CHECK_EQ(connect(shared_sock, &a, sizeof(a)), -1);
+	HANDLE t[2];
+	for (int i = 0; i < 2; i++)
+		t[i] = CreateThread(NULL, 0, shared_select_thread, NULL, 0, NULL);
+	usleep(300 * 1000);
+	/* Draining the queue lets the pending connect through. */
+	UINT_PTR a1 = accept(srv, NULL, NULL), a2 = accept(srv, NULL, NULL);
+	CHECK(a1 != ~(UINT_PTR)0 && a2 != ~(UINT_PTR)0);
+	usleep(300 * 1000);
+	/* The connect is in; the selects are still waiting. */
+	CHECK_EQ(WaitForSingleObject(t[0], 0), WAIT_TIMEOUT);
+	CHECK_EQ(WaitForSingleObject(t[1], 0), WAIT_TIMEOUT);
+	CHECK_EQ(send(a2, "!", 1, 1 /* MSG_OOB */), 1);
+	for (int i = 0; i < 2; i++) {
+		DWORD code = 0;
+		CHECK_EQ(WaitForSingleObject(t[i], 15000), WAIT_OBJECT_0);
+		CHECK(GetExitCodeThread(t[i], &code));
+		CHECK_EQ(code, 1);
+		CloseHandle(t[i]);
+	}
+	CHECK_EQ(recv(shared_sock, &c, 1, 1 /* MSG_OOB */), 1);
+	CHECK_EQ(c, '!');
+	closesocket(a1);
+	closesocket(a2);
+	closesocket(fill);
+	closesocket(shared_sock);
+	closesocket(srv);
+	CHECK_EQ(WSACleanup(), 0);
+	mod_free(m);
+	mod_free(k);
+}
+
+/* What the host's own databases say, for the tests to compare against. */
+static unsigned short host_http_port(void)
+{
+	struct servent *se = getservbyname("http", "tcp");
+
+	return se ? (unsigned short)se->s_port : 0;
+}
+
+static int host_knows_udp(void)
+{
+	return getprotobyname("udp") != NULL;
+}
+
+/* Names, services and protocols, through the host's resolver. */
+static void test_winsock_names(void)
+{
+	struct module *m = mod_load("ws2_32.dll", NULL);
+	CHECK(m != NULL);
+	if (!m)
+		return;
+	FN(m, int, WSAStartup, WORD, void *);
+	FN(m, int, WSACleanup, void);
+	FN(m, int, WSAGetLastError, void);
+	FN(m, int, getaddrinfo, const char *, const char *, const void *, void **);
+	FN(m, void, freeaddrinfo, void *);
+	FN(m, int, GetAddrInfoW, const WCHAR *, const WCHAR *, const void *, void **);
+	FN(m, void, FreeAddrInfoW, void *);
+	FN(m, int, getnameinfo, const void *, int, char *, DWORD, char *, DWORD, int);
+	FN(m, int, GetNameInfoW, const void *, int, WCHAR *, DWORD, WCHAR *, DWORD, int);
+	FN(m, void *, gethostbyname, const char *);
+	FN(m, void *, gethostbyaddr, const char *, int, int);
+	FN(m, void *, getservbyname, const char *, const char *);
+	FN(m, void *, getservbyport, int, const char *);
+	FN(m, void *, getprotobyname, const char *);
+	FN(m, void *, getprotobynumber, int);
+	FN(m, unsigned short, htons, unsigned short);
+	struct { WORD ver, high; char d[257], s[129]; unsigned short a, b; char *v; } data;
+	struct wai { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; struct wai *next; } hints, *ai;
+	struct { char *name; char **aliases; short type, len; char **addrs; } *h;
+	void *res = NULL;
+	int err;
+
+	CHECK_EQ(WSAStartup(0x0202, &data), 0);
+
+	/* localhost comes from the host's hosts file, with its canonical name. */
+	memset(&hints, 0, sizeof(hints));
+	hints.flags = 2;	/* AI_CANONNAME */
+	hints.family = 2;
+	hints.type = 1;
+	CHECK_EQ(getaddrinfo("localhost", "8080", &hints, &res), 0);
+	ai = res;
+	CHECK(ai && ai->family == 2 && ai->type == 1 && ai->len == 16 &&
+	      ai->canon && ai->canon[0]);
+	if (ai) {
+		struct ws_addr4 *sa = ai->addr;
+
+		CHECK(sa->family == 2 && sa->port == htons(8080) && sa->addr[0] == 127);
+	}
+	freeaddrinfo(res);
+
+	/* Asked for no socket type, each address comes once, typeless. */
+	CHECK_EQ(getaddrinfo("127.0.0.1", "80", NULL, &res), 0);
+	ai = res;
+	CHECK(ai && !ai->next && ai->type == 0 && ai->proto == 0);
+	freeaddrinfo(res);
+
+	/* Service names come from the host's services database. */
+	unsigned short http_port = host_http_port();
+	int hs = http_port != 0;
+	struct { char *name; char **aliases;
+#ifdef __x86_64__
+		 char *proto; short port;
+#else
+		 short port; char *proto;
+#endif
+	} *se;
+	if (hs) {
+		CHECK_EQ(getaddrinfo("10.1.2.3", "http", NULL, &res), 0);
+		ai = res;
+		CHECK(ai && ((struct ws_addr4 *)ai->addr)->port == http_port);
+		freeaddrinfo(res);
+		se = getservbyname("http", "tcp");
+		CHECK(se && !strcmp(se->name, "http") && !strcmp(se->proto, "tcp") &&
+		      (unsigned short)se->port == http_port && se->aliases);
+		se = getservbyport(http_port, "tcp");
+		CHECK(se && !strcmp(se->name, "http"));
+	}
+	CHECK_EQ(getaddrinfo("10.1.2.3", "no-such-service", NULL, &res), 10109);
+	CHECK(getservbyname("no-such-service", "tcp") == NULL);
+	CHECK_EQ(WSAGetLastError(), 11004);	/* WSANO_DATA */
+
+	struct { char *name; char **aliases; short proto; } *pe;
+	if (host_knows_udp()) {
+		pe = getprotobyname("udp");
+		CHECK(pe && pe->proto == 17 && !strcmp(pe->name, "udp"));
+		pe = getprotobynumber(17);
+		CHECK(pe && !strcmp(pe->name, "udp"));
+	}
+	CHECK(getprotobyname("no-such-protocol") == NULL);
+
+	/* Hosts: by name, by address, and the machine's own name. */
+	h = gethostbyname("localhost");
+	CHECK(h && h->type == 2 && h->len == 4 && h->addrs[0] &&
+	      (BYTE)h->addrs[0][0] == 127 && h->aliases && h->name[0]);
+	h = gethostbyname("seance");
+	CHECK(h && h->type == 2 && h->addrs[0] != NULL);
+	h = gethostbyaddr("\x7f\0\0\x01", 4, 2);
+	CHECK(h && h->name && h->name[0]);
+	CHECK(gethostbyaddr("\x7f\0\0\x01", 2, 2) == NULL);
+	CHECK_EQ(WSAGetLastError(), 10014);
+	CHECK_EQ(getaddrinfo("seance", NULL, NULL, &res), 0);
+	freeaddrinfo(res);
+
+	/* Addresses back to names, in Windows' NI_ numbering. */
+	struct ws_addr4 lo = { 2, 0, { 127, 0, 0, 1 }, { 0 } };
+	char host[1025], serv[32];
+	lo.port = http_port ? http_port : htons(80);
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, sizeof(host), serv, sizeof(serv),
+			     4 /* NI_NAMEREQD */), 0);
+	CHECK(host[0] && strcmp(host, "127.0.0.1") != 0);
+	if (hs)
+		CHECK_STR(serv, "http");
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, sizeof(host), serv, sizeof(serv),
+			     2 | 8 /* NI_NUMERICHOST | NI_NUMERICSERV */), 0);
+	CHECK_STR(host, "127.0.0.1");
+	CHECK_EQ(getnameinfo(&lo, sizeof(lo), host, 4, NULL, 0, 2), 10014);
+	CHECK_EQ(getnameinfo(&lo, 8, host, sizeof(host), NULL, 0, 2), 10014);
+
+	/* The wide forms. */
+	WCHAR whost[64], wserv[16];
+	memset(&hints, 0, sizeof(hints));
+	hints.flags = 2;
+	hints.family = 2;
+	CHECK_EQ(GetAddrInfoW(u"localhost", u"80", &hints, &res), 0);
+	ai = res;
+	CHECK(ai && ai->canon && ((WCHAR *)ai->canon)[0] != 0 &&
+	      ((struct ws_addr4 *)ai->addr)->port == htons(80));
+	FreeAddrInfoW(res);
+	CHECK_EQ(GetNameInfoW(&lo, sizeof(lo), whost, 64, wserv, 16, 2 | 8), 0);
+	CHECK(!memcmp(whost, u"127.0.0.1", 20));
+	CHECK_EQ(GetNameInfoW(&lo, sizeof(lo), whost, 4, NULL, 0, 2), 10014);
+
+	/* An unknown name, as the resolver answers it. */
+	err = getaddrinfo("example.invalid", "80", NULL, &res);
+	CHECK(err == 11001 || err == 11002);	/* WSAHOST_NOT_FOUND, WSATRY_AGAIN */
+	CHECK(res == NULL);
+	CHECK_EQ(WSAGetLastError(), err);
+
+	CHECK_EQ(WSACleanup(), 0);
 	mod_free(m);
 }
 
@@ -2231,6 +2828,9 @@ int main(void)
 	test_msvcrt();
 	test_msvcrt_files();
 	test_winsock();
+	test_winsock_sockets();
+	test_winsock_select_shared();
+	test_winsock_names();
 	test_zeroed_allocation();
 	test_ncrypt_and_graphics();
 	test_crtdll();

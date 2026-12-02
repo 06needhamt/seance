@@ -1542,6 +1542,36 @@ static void test_dialogs(void)
 		CHECK(CheckRadioButton(h, 102, 103, 103));
 		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 103), FALSE) == list);
 		CHECK(GetNextDlgTabItem(h, GetDlgItem(h, 103), TRUE) == check);
+		/* A radio group stays inside its parent: a checked radio A in
+		 * the dialog, then a container (WS_EX_CONTROLPARENT, no
+		 * WS_GROUP) holding an edit and a checked radio B. Tab from
+		 * the edit goes to B, not back out to A. */
+		{
+			HWND ra = CreateWindowExA(0, "BUTTON", "A", WS_CHILD |
+				WS_VISIBLE | WS_GROUP | WS_TABSTOP |
+				BS_AUTORADIOBUTTON, 0, 0, 10, 10, h,
+				(HMENU)300, NULL, NULL);
+			HWND pc = CreateWindowExA(WS_EX_CONTROLPARENT, "STATIC",
+				"", WS_CHILD | WS_VISIBLE, 0, 20, 100, 40, h,
+				(HMENU)301, NULL, NULL);
+			HWND pe = pc ? CreateWindowExA(0, "EDIT", "", WS_CHILD |
+				WS_VISIBLE | WS_TABSTOP, 0, 0, 50, 10, pc,
+				(HMENU)302, NULL, NULL) : NULL;
+			HWND rb = pc ? CreateWindowExA(0, "BUTTON", "B",
+				WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+				BS_AUTORADIOBUTTON, 0, 20, 10, 10, pc,
+				(HMENU)303, NULL, NULL) : NULL;
+			CHECK(ra && pc && pe && rb);
+			if (ra && rb) {
+				SendMessageW(ra, BM_SETCHECK, BST_CHECKED, 0);
+				SendMessageW(rb, BM_SETCHECK, BST_CHECKED, 0);
+				CHECK(GetNextDlgTabItem(h, pe, FALSE) == rb);
+			}
+			if (pc)
+				DestroyWindow(pc);
+			if (ra)
+				DestroyWindow(ra);
+		}
 
 		/* A sorted list box, from ANSI and Unicode senders. */
 		SendMessageA(list, LB_ADDSTRING, 0, (LPARAM)"pear");
