@@ -844,14 +844,19 @@ static void test_winsock_sockets(void)
 		CHECK_EQ(closesocket(s6), 0);
 	}
 
-	/* "localhost" is the one name that resolves. */
+	/*
+	 * localhost, asked for as IPv4 (a host may list ::1 first), but not
+	 * as a numeric address.
+	 */
 	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } *ai;
+	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } hints;
 	void *res = NULL;
-	CHECK_EQ(getaddrinfo("localhost", "80", NULL, &res), 0);
+	memset(&hints, 0, sizeof(hints));
+	hints.family = 2;
+	CHECK_EQ(getaddrinfo("localhost", "80", &hints, &res), 0);
 	ai = res;
 	CHECK(ai && ai->family == 2 && ((struct ws_addr4 *)ai->addr)->addr[0] == 127);
 	freeaddrinfo(res);
-	struct { int flags, family, type, proto; SIZE_T len; char *canon; void *addr; void *next; } hints;
 	memset(&hints, 0, sizeof(hints));
 	hints.flags = 4;	/* AI_NUMERICHOST */
 	CHECK_EQ(getaddrinfo("localhost", "80", &hints, &res), WSAHOST_NOT_FOUND);
