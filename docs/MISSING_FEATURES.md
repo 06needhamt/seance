@@ -244,7 +244,7 @@ wrong layout in `_fstat` and is now MSVCRT's.
 | Component | Limit |
 |---|---|
 | `LAVSplitter.ax` | It loads and registers, but splitters are outside the scope (transform decoders and encoders), so nothing drives it. `LAVAudio.ax` now decodes: see below. |
-| Network | Winsock starts and resolves numeric addresses, but no socket can be created: `socket` fails as if the network were down, so FFmpeg's protocols find nothing reachable. |
+| Network | Winsock sockets are the host's (TCP, UDP and raw, IPv4 and IPv6, blocking or not, `select`, `WSAPoll`, the synchronous `WSASend`/`WSARecv` family). Missing: overlapped I/O and completion routines, `WSAEventSelect`/`WSAAsyncSelect`, `AcceptEx`/`ConnectEx`, `WSAIoctl`, and name resolution: only numeric addresses and `localhost` resolve. `WSACleanup` doesn't close the sockets still open. |
 | CryptoAPI hashes, keys; NCrypt | There is no hashing algorithm to create and no key storage provider to open. |
 | Hardware decoding | Every route (DXVA2, D3D11, Quick Sync, CUDA) reports no hardware and LAV decodes in software. |
 

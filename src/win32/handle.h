@@ -33,6 +33,7 @@ enum kobj_type {
 	KOBJ_SCM,
 	KOBJ_SERVICE,
 	KOBJ_EVENTLOG,
+	KOBJ_SOCKET,
 };
 
 struct kobject {

@@ -1,38 +1,83 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * ws2_32.dll and wsock32.dll: Winsock for a machine with no network.
+ * ws2_32.dll and wsock32.dll: Winsock over the host's sockets.
  *
- * Starting it up works, the byte-order and address-text functions work, and
- * numeric addresses resolve, but no socket can be made: socket() fails as it
- * does when the network is down, and every call on a socket handle reports
- * that the handle isn't one. Names don't resolve. That is enough for
- * libraries that link a network stack (FFmpeg's protocols) to load and to
- * find that nothing is reachable, which is true to what the harness is.
+ * Sockets are real: TCP, UDP and raw sockets over IPv4 and IPv6, blocking
+ * or not, with select, WSAPoll and the synchronous scatter/gather calls.
+ * Overlapped I/O, completion routines and WSAEventSelect/WSAAsyncSelect are
+ * not there. Names don't go to a resolver: numeric addresses and
+ * "localhost" resolve, anything else is "host not found". That is enough
+ * for libraries with a network stack (FFmpeg's protocols) to reach
+ * addresses they are given.
  * The two DLLs share their functions but not all ordinals (wsock32's 10
  * is inet_addr, ws2_32's ioctlsocket), and codecs import wsock32's by
  * ordinal, so each has its own table.
  */
 #include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "win32/codepage.h"
+#include "win32/handle.h"
 #include "win32/internal.h"
 
 typedef UINT_PTR SOCKET;
 #define INVALID_SOCKET (~(SOCKET)0)
 #define SOCKET_ERROR   (-1)
 
+#define WSAEINTR            10004
+#define WSAEBADF            10009
+#define WSAEACCES           10013
+#define WSAEFAULT           10014
 #define WSAEINVAL           10022
+#define WSAEMFILE           10024
+#define WSAEWOULDBLOCK      10035
+#define WSAEINPROGRESS      10036
+#define WSAEALREADY         10037
 #define WSAENOTSOCK         10038
+#define WSAEDESTADDRREQ     10039
+#define WSAEMSGSIZE         10040
+#define WSAEPROTOTYPE       10041
+#define WSAENOPROTOOPT      10042
+#define WSAEPROTONOSUPPORT  10043
+#define WSAESOCKTNOSUPPORT  10044
+#define WSAEOPNOTSUPP       10045
+#define WSAEPFNOSUPPORT     10046
 #define WSAEAFNOSUPPORT     10047
+#define WSAEADDRINUSE       10048
+#define WSAEADDRNOTAVAIL    10049
 #define WSAENETDOWN         10050
+#define WSAENETUNREACH      10051
+#define WSAENETRESET        10052
+#define WSAECONNABORTED     10053
+#define WSAECONNRESET       10054
+#define WSAENOBUFS          10055
+#define WSAEISCONN          10056
+#define WSAENOTCONN         10057
+#define WSAESHUTDOWN        10058
+#define WSAETOOMANYREFS     10059
+#define WSAETIMEDOUT        10060
+#define WSAECONNREFUSED     10061
+#define WSAELOOP            10062
+#define WSAENAMETOOLONG     10063
+#define WSAEHOSTDOWN        10064
+#define WSAEHOSTUNREACH     10065
 #define WSAVERNOTSUPPORTED  10092
 #define WSANOTINITIALISED   10093
-#define WSAHOST_NOT_FOUND   11001
 #define WSATYPE_NOT_FOUND   10109
+#define WSAHOST_NOT_FOUND   11001
 
 #define WIN_AF_INET   2
 #define WIN_AF_INET6  23
@@ -92,10 +137,13 @@ WINFN(int) ws_WSAStartup(WORD version, WSADATA *data)
 	/* The version asked for, down to the highest there is: 2.2. */
 	data->wVersion = (version & 0xff) == 2 && (version >> 8) > 2 ? 0x0202 : version;
 	data->wHighVersion = 0x0202;
-	strcpy(data->szDescription, "WinSock 2.0 (seance, no network)");
+	strcpy(data->szDescription, "WinSock 2.0");
 	strcpy(data->szSystemStatus, "Running");
-	data->iMaxSockets = 0;
-	data->iMaxUdpDg = 0;
+	/* Winsock 2 leaves these 0; version 1 callers read them. */
+	if ((data->wVersion & 0xff) < 2) {
+		data->iMaxSockets = 32767;
+		data->iMaxUdpDg = 65467;
+	}
 	__atomic_add_fetch(&started, 1, __ATOMIC_SEQ_CST);
 	return 0;
 }
@@ -150,65 +198,6 @@ WINFN(char *) ws_inet_ntoa(DWORD addr)
 	return text;
 }
 
-/* No sockets. */
-
-WINFN(SOCKET) ws_socket(int af, int type, int proto)
-{
-	win_set_error(!__atomic_load_n(&started, __ATOMIC_SEQ_CST) ? WSANOTINITIALISED :
-		      af == WIN_AF_INET || af == WIN_AF_INET6 ? WSAENETDOWN :
-		      WSAEAFNOSUPPORT);
-	return INVALID_SOCKET;
-}
-
-#define NOT_A_SOCKET(name, ...) \
-	WINFN(int) ws_##name(__VA_ARGS__) { return fail(WSAENOTSOCK); }
-
-NOT_A_SOCKET(closesocket, SOCKET s)
-NOT_A_SOCKET(shutdown, SOCKET s, int how)
-NOT_A_SOCKET(bind, SOCKET s, const void *addr, int len)
-NOT_A_SOCKET(connect, SOCKET s, const void *addr, int len)
-NOT_A_SOCKET(listen, SOCKET s, int backlog)
-NOT_A_SOCKET(send, SOCKET s, const char *buf, int len, int flags)
-NOT_A_SOCKET(recv, SOCKET s, char *buf, int len, int flags)
-NOT_A_SOCKET(sendto, SOCKET s, const char *buf, int len, int flags, const void *to, int tolen)
-NOT_A_SOCKET(recvfrom, SOCKET s, char *buf, int len, int flags, void *from, int *fromlen)
-NOT_A_SOCKET(getsockopt, SOCKET s, int level, int name, char *val, int *len)
-NOT_A_SOCKET(setsockopt, SOCKET s, int level, int name, const char *val, int len)
-NOT_A_SOCKET(ioctlsocket, SOCKET s, long cmd, DWORD *arg)
-NOT_A_SOCKET(getpeername, SOCKET s, void *addr, int *len)
-NOT_A_SOCKET(getsockname, SOCKET s, void *addr, int *len)
-NOT_A_SOCKET(WSASend, SOCKET s, void *bufs, DWORD n, DWORD *sent, DWORD flags, void *ov, void *cb)
-
-/* Winsock 1's blocking hooks: nothing ever blocks here. */
-WINFN(int) ws_WSACancelBlockingCall(void) { return 0; }
-WINFN(BOOL) ws_WSAIsBlocking(void) { return FALSE; }
-WINFN(void *) ws_WSASetBlockingHook(void *hook) { (void)hook; return NULL; }
-WINFN(int) ws_WSAUnhookBlockingHook(void) { return 0; }
-
-WINFN(SOCKET) ws_accept(SOCKET s, void *addr, int *len)
-{
-	win_set_error(WSAENOTSOCK);
-	return INVALID_SOCKET;
-}
-
-WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
-		     const void *timeout)
-{
-	/* With nothing to wait on, Windows refuses; with sockets, they're not. */
-	if ((!r || !r->fd_count) && (!w || !w->fd_count) && (!e || !e->fd_count))
-		return fail(WSAEINVAL);
-	return fail(WSAENOTSOCK);
-}
-
-WINFN(int) ws___WSAFDIsSet(SOCKET s, win_fd_set *set)
-{
-	if (set)
-		for (UINT i = 0; i < set->fd_count; i++)
-			if (set->fd_array[i] == s)
-				return 1;
-	return 0;
-}
-
 /* Address text. */
 
 static int host_family(int af)
@@ -251,9 +240,1299 @@ WINFN(const char *) ws_inet_ntop(int af, const void *src, char *dst, SIZE_T size
 }
 
 /*
- * Names: only the numeric addresses and port numbers resolve. Everything
- * else is "host not found", as on a machine with no resolver to ask.
+ * Sockets: each SOCKET is a kernel-object handle over a host socket. The
+ * calls translate what differs between Winsock and the host: address
+ * family numbers, option levels and names, message flags, error codes, the
+ * fd_set and timeval layouts, and the few places where Windows reports a
+ * condition differently (a refused non-blocking connect is an exception in
+ * select, not a writable socket; a datagram too big for the buffer is
+ * WSAEMSGSIZE). Blocking calls block in the host; closesocket shuts the
+ * socket down first so that another thread blocked on it wakes.
  */
+
+struct sock {
+	struct kobject obj;
+	int fd;
+	int family, type;
+	int nonblock;
+	int connecting;		/* a non-blocking connect is under way */
+	int conn_err;		/* how it failed, once select has seen it */
+	int shut_send;		/* shutdown(SD_SEND or SD_BOTH) was called */
+};
+
+static void sock_destroy(struct kobject *obj)
+{
+	struct sock *s = (struct sock *)obj;
+
+	close(s->fd);
+	free(s);
+}
+
+static int wsa_from_errno(int e)
+{
+	switch (e) {
+	case EINTR: return WSAEINTR;
+	case EBADF: return WSAEBADF;
+	case EACCES: case EPERM: return WSAEACCES;
+	case EFAULT: return WSAEFAULT;
+	case EINVAL: return WSAEINVAL;
+	case EMFILE: case ENFILE: return WSAEMFILE;
+#if EWOULDBLOCK != EAGAIN
+	case EWOULDBLOCK:
+#endif
+	case EAGAIN: return WSAEWOULDBLOCK;
+	case EINPROGRESS: return WSAEINPROGRESS;
+	case EALREADY: return WSAEALREADY;
+	case ENOTSOCK: return WSAENOTSOCK;
+	case EDESTADDRREQ: return WSAEDESTADDRREQ;
+	case EMSGSIZE: return WSAEMSGSIZE;
+	case EPROTOTYPE: return WSAEPROTOTYPE;
+	case ENOPROTOOPT: return WSAENOPROTOOPT;
+	case EPROTONOSUPPORT: return WSAEPROTONOSUPPORT;
+	case ESOCKTNOSUPPORT: return WSAESOCKTNOSUPPORT;
+	case EOPNOTSUPP: return WSAEOPNOTSUPP;
+	case EPFNOSUPPORT: return WSAEPFNOSUPPORT;
+	case EAFNOSUPPORT: return WSAEAFNOSUPPORT;
+	case EADDRINUSE: return WSAEADDRINUSE;
+	case EADDRNOTAVAIL: return WSAEADDRNOTAVAIL;
+	case ENETDOWN: return WSAENETDOWN;
+	case ENETUNREACH: return WSAENETUNREACH;
+	case ENETRESET: return WSAENETRESET;
+	case ECONNABORTED: return WSAECONNABORTED;
+	case ECONNRESET: case EPIPE: return WSAECONNRESET;
+	case ENOBUFS: case ENOMEM: return WSAENOBUFS;
+	case EISCONN: return WSAEISCONN;
+	case ENOTCONN: return WSAENOTCONN;
+	case ESHUTDOWN: return WSAESHUTDOWN;
+	case ETOOMANYREFS: return WSAETOOMANYREFS;
+	case ETIMEDOUT: return WSAETIMEDOUT;
+	case ECONNREFUSED: return WSAECONNREFUSED;
+	case ELOOP: return WSAELOOP;
+	case ENAMETOOLONG: return WSAENAMETOOLONG;
+	case EHOSTDOWN: return WSAEHOSTDOWN;
+	case EHOSTUNREACH: return WSAEHOSTUNREACH;
+	default: return WSAEINVAL;
+	}
+}
+
+/* The socket behind s with a reference held, or NULL with the error set. */
+static struct sock *sock_get(SOCKET s)
+{
+	struct kobject *obj = NULL;
+
+	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST)) {
+		win_set_error(WSANOTINITIALISED);
+		return NULL;
+	}
+	if (s && s != INVALID_SOCKET && (UINT_PTR)(DWORD)s == s)
+		obj = handle_ref((HANDLE)s, KOBJ_SOCKET);
+	if (!obj)
+		win_set_error(WSAENOTSOCK);
+	return (struct sock *)obj;
+}
+
+/* Drops s and fails with the WSA code for host error e. */
+static int sock_fail(struct sock *s, int e)
+{
+	kobj_unref(&s->obj);
+	return fail(wsa_from_errno(e));
+}
+
+static int sock_fail_wsa(struct sock *s, int err)
+{
+	kobj_unref(&s->obj);
+	return fail(err);
+}
+
+static int sock_done(struct sock *s, int ret)
+{
+	kobj_unref(&s->obj);
+	return ret;
+}
+
+/* A new SOCKET for host socket fd, closing fd if there is no handle for it. */
+static SOCKET sock_new(int fd, int family, int type, int nonblock)
+{
+	struct sock *s = calloc(1, sizeof(*s));
+	HANDLE h;
+
+	if (!s) {
+		close(fd);
+		win_set_error(WSAENOBUFS);
+		return INVALID_SOCKET;
+	}
+	kobj_init(&s->obj, KOBJ_SOCKET, sock_destroy);
+	s->fd = fd;
+	s->family = family;
+	s->type = type;
+	s->nonblock = nonblock;
+	h = handle_new(&s->obj);
+	if (!h) {
+		win_set_error(WSAEMFILE);
+		return INVALID_SOCKET;
+	}
+	return (SOCKET)h;
+}
+
+/* Windows' sockaddr_in/in6 into the host's: the layouts match, the family numbers don't. */
+static int addr_in(const void *addr, int len, struct sockaddr_storage *ss,
+		   socklen_t *sslen)
+{
+	unsigned short family;
+
+	if (!addr || len < (int)sizeof(short))
+		return WSAEFAULT;
+	memcpy(&family, addr, sizeof(family));
+	memset(ss, 0, sizeof(*ss));
+	switch (family) {
+	case WIN_AF_INET:
+		if (len < (int)sizeof(struct win_sockaddr_in))
+			return WSAEFAULT;
+		memcpy(ss, addr, sizeof(struct sockaddr_in));
+		ss->ss_family = AF_INET;
+		*sslen = sizeof(struct sockaddr_in);
+		return 0;
+	case WIN_AF_INET6:
+		/* The scope id came later; 24-byte addresses have none. */
+		if (len < 24)
+			return WSAEFAULT;
+		memcpy(ss, addr, len < (int)sizeof(struct sockaddr_in6) ?
+		       24 : sizeof(struct sockaddr_in6));
+		ss->ss_family = AF_INET6;
+		*sslen = sizeof(struct sockaddr_in6);
+		return 0;
+	case 0:		/* AF_UNSPEC: dissolves a datagram socket's association */
+		*sslen = sizeof(struct sockaddr);
+		return 0;
+	default:
+		return WSAEAFNOSUPPORT;
+	}
+}
+
+/* The size a host address takes in Windows' layout; 0 if it has none. */
+static int addr_size(int family)
+{
+	return family == AF_INET ? (int)sizeof(struct win_sockaddr_in) :
+	       family == AF_INET6 ? (int)sizeof(struct win_sockaddr_in6) : 0;
+}
+
+/* The host's address into Windows' layout at addr (*len bytes there). */
+static int addr_out(const struct sockaddr_storage *ss, void *addr, int *len)
+{
+	int size = addr_size(ss->ss_family);
+	unsigned short family = ss->ss_family == AF_INET ? WIN_AF_INET : WIN_AF_INET6;
+
+	if (!size)
+		return WSAEAFNOSUPPORT;
+	if (!addr || !len || *len < size)
+		return WSAEFAULT;
+	memcpy(addr, ss, size);
+	memcpy(addr, &family, sizeof(family));
+	*len = size;
+	return 0;
+}
+
+/* Whether the socket has a local address (port 0 means not yet bound). */
+static int sock_bound(struct sock *s)
+{
+	struct sockaddr_storage ss;
+	socklen_t sl = sizeof(ss);
+
+	if (getsockname(s->fd, (struct sockaddr *)&ss, &sl))
+		return 0;
+	if (ss.ss_family == AF_INET)
+		return ((struct sockaddr_in *)&ss)->sin_port != 0;
+	if (ss.ss_family == AF_INET6)
+		return ((struct sockaddr_in6 *)&ss)->sin6_port != 0;
+	return 1;
+}
+
+WINFN(SOCKET) ws_socket(int af, int type, int proto)
+{
+	int family = host_family(af), fd;
+
+	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST)) {
+		win_set_error(WSANOTINITIALISED);
+		return INVALID_SOCKET;
+	}
+	if (family < 0) {
+		win_set_error(WSAEAFNOSUPPORT);
+		return INVALID_SOCKET;
+	}
+	if (type != SOCK_STREAM && type != SOCK_DGRAM && type != SOCK_RAW) {
+		win_set_error(WSAESOCKTNOSUPPORT);
+		return INVALID_SOCKET;
+	}
+	fd = socket(family, type | SOCK_CLOEXEC, proto);
+	if (fd < 0) {
+		win_set_error(wsa_from_errno(errno));
+		return INVALID_SOCKET;
+	}
+	/* IPv6 sockets take no IPv4 traffic on Windows unless asked to. */
+	if (family == AF_INET6) {
+		int on = 1;
+
+		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof(on));
+	}
+	return sock_new(fd, family, type, 0);
+}
+
+WINFN(SOCKET) ws_WSASocketA(int af, int type, int proto, void *info,
+			    UINT group, DWORD flags)
+{
+	return ws_socket(af, type, proto);
+}
+
+WINFN(SOCKET) ws_WSASocketW(int af, int type, int proto, void *info,
+			    UINT group, DWORD flags)
+{
+	return ws_socket(af, type, proto);
+}
+
+WINFN(int) ws_closesocket(SOCKET h)
+{
+	struct sock *s = sock_get(h);
+
+	if (!s)
+		return SOCKET_ERROR;
+	/* Wake any thread blocked on it; closing the fd alone wouldn't. */
+	shutdown(s->fd, SHUT_RDWR);
+	kobj_unref(&s->obj);
+	if (!handle_close((HANDLE)h))
+		return fail(WSAENOTSOCK);
+	return 0;
+}
+
+WINFN(int) ws_shutdown(SOCKET h, int how)
+{
+	struct sock *s = sock_get(h);
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (how < 0 || how > 2)
+		return sock_fail_wsa(s, WSAEINVAL);
+	if (shutdown(s->fd, how) < 0)
+		return sock_fail(s, errno);
+	if (how != 0)
+		s->shut_send = 1;
+	return sock_done(s, 0);
+}
+
+WINFN(int) ws_bind(SOCKET h, const void *addr, int len)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	socklen_t sl;
+	int err;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if ((err = addr_in(addr, len, &ss, &sl)))
+		return sock_fail_wsa(s, err);
+	if (bind(s->fd, (struct sockaddr *)&ss, sl) < 0)
+		return sock_fail(s, errno);
+	return sock_done(s, 0);
+}
+
+/* Waits for a blocking connect that a signal interrupted to finish. */
+static int connect_finish(int fd)
+{
+	struct pollfd p = { fd, POLLOUT, 0 };
+	int err = 0;
+	socklen_t el = sizeof(err);
+
+	while (poll(&p, 1, -1) < 0)
+		if (errno != EINTR)
+			return errno;
+	if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) < 0)
+		return errno;
+	return err;
+}
+
+WINFN(int) ws_connect(SOCKET h, const void *addr, int len)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	socklen_t sl;
+	int err;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if ((err = addr_in(addr, len, &ss, &sl)))
+		return sock_fail_wsa(s, err);
+	if (connect(s->fd, (struct sockaddr *)&ss, sl) == 0) {
+		s->connecting = 0;
+		return sock_done(s, 0);
+	}
+	err = errno;
+	if (err == EINPROGRESS && s->nonblock) {
+		/* Windows says "would block" where the host says "in progress". */
+		s->connecting = 1;
+		s->conn_err = 0;
+		return sock_fail_wsa(s, WSAEWOULDBLOCK);
+	}
+	if (err == EINTR || err == EINPROGRESS) {
+		err = connect_finish(s->fd);
+		if (!err)
+			return sock_done(s, 0);
+	}
+	return sock_fail(s, err);
+}
+
+WINFN(int) ws_listen(SOCKET h, int backlog)
+{
+	struct sock *s = sock_get(h);
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (s->type != SOCK_STREAM)
+		return sock_fail_wsa(s, WSAEOPNOTSUPP);
+	/* The host would bind an unbound socket; Windows refuses. */
+	if (!sock_bound(s))
+		return sock_fail_wsa(s, WSAEINVAL);
+	if (listen(s->fd, backlog) < 0)
+		return sock_fail(s, errno);
+	return sock_done(s, 0);
+}
+
+WINFN(SOCKET) ws_accept(SOCKET h, void *addr, int *len)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	socklen_t sl = sizeof(ss);
+	SOCKET ns;
+	int fd, err;
+
+	if (!s)
+		return INVALID_SOCKET;
+	if (addr && (!len || *len < addr_size(s->family))) {
+		sock_fail_wsa(s, WSAEFAULT);
+		return INVALID_SOCKET;
+	}
+	/* The new socket takes the listener's blocking mode, as on Windows. */
+	while ((fd = accept4(s->fd, (struct sockaddr *)&ss, &sl,
+			     SOCK_CLOEXEC | (s->nonblock ? SOCK_NONBLOCK : 0))) < 0 &&
+	       errno == EINTR && !s->nonblock)
+		sl = sizeof(ss);
+	if (fd < 0) {
+		err = errno;
+		sock_fail(s, err);
+		return INVALID_SOCKET;
+	}
+	if (addr && addr_out(&ss, addr, len)) {
+		close(fd);
+		sock_fail_wsa(s, WSAEFAULT);
+		return INVALID_SOCKET;
+	}
+	ns = sock_new(fd, s->family, s->type, s->nonblock);
+	kobj_unref(&s->obj);
+	return ns;
+}
+
+/* Windows' message flags into the host's; -1 for one there's no match for. */
+static int msg_flags(int flags, int sending)
+{
+	int out = sending ? MSG_NOSIGNAL : 0;
+
+	if (flags & ~0xf)
+		return -1;
+	if (flags & 1)
+		out |= MSG_OOB;
+	if (flags & 2)
+		out |= MSG_PEEK;
+	if (flags & 4)
+		out |= MSG_DONTROUTE;
+	if (flags & 8) {
+		if (sending)
+			return -1;
+		out |= MSG_WAITALL;
+	}
+	return out;
+}
+
+/* A send that failed with e, as Windows reports it. */
+static int send_error(struct sock *s, int e)
+{
+	if (e == EPIPE)
+		return sock_fail_wsa(s, s->shut_send ? WSAESHUTDOWN : WSAECONNRESET);
+	return sock_fail(s, e);
+}
+
+static int do_sendmsg(struct sock *s, struct msghdr *m, int flags)
+{
+	ssize_t r;
+
+	while ((r = sendmsg(s->fd, m, flags)) < 0 && errno == EINTR && !s->nonblock)
+		;
+	return r < 0 ? -errno : (int)r;
+}
+
+/*
+ * Receives into m. A datagram longer than the buffer fills it and fails
+ * with WSAEMSGSIZE, as on Windows, where the host just truncates.
+ */
+static int do_recvmsg(struct sock *s, struct msghdr *m, int flags)
+{
+	ssize_t r;
+
+	while ((r = recvmsg(s->fd, m, flags)) < 0 && errno == EINTR && !s->nonblock)
+		;
+	if (r < 0)
+		return -errno;
+	if (s->type != SOCK_STREAM && (m->msg_flags & MSG_TRUNC))
+		return -EMSGSIZE;
+	return (int)r;
+}
+
+static int sock_send(SOCKET h, const char *buf, int len, int flags,
+		     const void *to, int tolen)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	struct iovec iov = { (void *)buf, len > 0 ? (size_t)len : 0 };
+	struct msghdr m = { 0 };
+	int fl, r, err;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (len < 0 || (!buf && len))
+		return sock_fail_wsa(s, WSAEFAULT);
+	if ((fl = msg_flags(flags, 1)) < 0)
+		return sock_fail_wsa(s, WSAEOPNOTSUPP);
+	if (to && s->type != SOCK_STREAM) {
+		socklen_t sl;
+
+		if ((err = addr_in(to, tolen, &ss, &sl)))
+			return sock_fail_wsa(s, err);
+		m.msg_name = &ss;
+		m.msg_namelen = sl;
+	}
+	m.msg_iov = &iov;
+	m.msg_iovlen = 1;
+	r = do_sendmsg(s, &m, fl);
+	if (r < 0)
+		return send_error(s, -r);
+	return sock_done(s, r);
+}
+
+static int sock_recv(SOCKET h, char *buf, int len, int flags, void *from,
+		     int *fromlen)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	struct iovec iov = { buf, len > 0 ? (size_t)len : 0 };
+	struct msghdr m = { 0 };
+	int fl, r;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (len < 0 || (!buf && len))
+		return sock_fail_wsa(s, WSAEFAULT);
+	if ((fl = msg_flags(flags, 0)) < 0)
+		return sock_fail_wsa(s, WSAEOPNOTSUPP);
+	if (from && (!fromlen || *fromlen < addr_size(s->family)))
+		return sock_fail_wsa(s, WSAEFAULT);
+	m.msg_name = &ss;
+	m.msg_namelen = sizeof(ss);
+	m.msg_iov = &iov;
+	m.msg_iovlen = 1;
+	r = do_recvmsg(s, &m, fl);
+	if (r < 0)
+		return sock_fail(s, -r);
+	/* Connected stream sockets have no sender to report. */
+	if (from && m.msg_namelen && s->type != SOCK_STREAM)
+		addr_out(&ss, from, fromlen);
+	return sock_done(s, r);
+}
+
+WINFN(int) ws_send(SOCKET s, const char *buf, int len, int flags)
+{
+	return sock_send(s, buf, len, flags, NULL, 0);
+}
+
+WINFN(int) ws_sendto(SOCKET s, const char *buf, int len, int flags,
+		     const void *to, int tolen)
+{
+	return sock_send(s, buf, len, flags, to, tolen);
+}
+
+WINFN(int) ws_recv(SOCKET s, char *buf, int len, int flags)
+{
+	return sock_recv(s, buf, len, flags, NULL, NULL);
+}
+
+WINFN(int) ws_recvfrom(SOCKET s, char *buf, int len, int flags, void *from,
+		       int *fromlen)
+{
+	return sock_recv(s, buf, len, flags, from, fromlen);
+}
+
+/* The scatter/gather calls, done at once: there is no overlapped I/O. */
+typedef struct {
+	ULONG len;
+	char *buf;
+} WSABUF;
+
+#define MAX_WSABUFS 64
+
+/* bufs as host iovecs; -1 (WSAEFAULT or WSAEINVAL set) if they can't be. */
+static int wsabufs(const WSABUF *bufs, DWORD n, struct iovec *iov)
+{
+	if (!bufs && n) {
+		win_set_error(WSAEFAULT);
+		return -1;
+	}
+	if (n > MAX_WSABUFS) {
+		win_set_error(WSAEINVAL);
+		return -1;
+	}
+	for (DWORD i = 0; i < n; i++) {
+		iov[i].iov_base = bufs[i].buf;
+		iov[i].iov_len = bufs[i].len;
+	}
+	return 0;
+}
+
+WINFN(int) ws_WSASendTo(SOCKET h, const WSABUF *bufs, DWORD n, DWORD *sent,
+			DWORD flags, const void *to, int tolen, void *ov, void *cb)
+{
+	struct iovec iov[MAX_WSABUFS];
+	struct sockaddr_storage ss;
+	struct msghdr m = { 0 };
+	struct sock *s;
+	int fl, r, err;
+
+	if (ov || cb)
+		return fail(WSAEOPNOTSUPP);
+	if (!(s = sock_get(h)))
+		return SOCKET_ERROR;
+	if (wsabufs(bufs, n, iov))
+		return sock_fail_wsa(s, win_get_error());
+	if ((fl = msg_flags((int)flags, 1)) < 0)
+		return sock_fail_wsa(s, WSAEOPNOTSUPP);
+	if (to && s->type != SOCK_STREAM) {
+		socklen_t sl;
+
+		if ((err = addr_in(to, tolen, &ss, &sl)))
+			return sock_fail_wsa(s, err);
+		m.msg_name = &ss;
+		m.msg_namelen = sl;
+	}
+	m.msg_iov = iov;
+	m.msg_iovlen = n;
+	r = do_sendmsg(s, &m, fl);
+	if (r < 0)
+		return send_error(s, -r);
+	if (sent)
+		*sent = (DWORD)r;
+	return sock_done(s, 0);
+}
+
+WINFN(int) ws_WSASend(SOCKET s, const WSABUF *bufs, DWORD n, DWORD *sent,
+		      DWORD flags, void *ov, void *cb)
+{
+	return ws_WSASendTo(s, bufs, n, sent, flags, NULL, 0, ov, cb);
+}
+
+WINFN(int) ws_WSARecvFrom(SOCKET h, WSABUF *bufs, DWORD n, DWORD *got,
+			  DWORD *flags, void *from, int *fromlen, void *ov,
+			  void *cb)
+{
+	struct iovec iov[MAX_WSABUFS];
+	struct sockaddr_storage ss;
+	struct msghdr m = { 0 };
+	struct sock *s;
+	int fl, r;
+
+	if (ov || cb)
+		return fail(WSAEOPNOTSUPP);
+	if (!(s = sock_get(h)))
+		return SOCKET_ERROR;
+	if (!flags)
+		return sock_fail_wsa(s, WSAEFAULT);
+	if (wsabufs(bufs, n, iov))
+		return sock_fail_wsa(s, win_get_error());
+	if ((fl = msg_flags((int)*flags, 0)) < 0)
+		return sock_fail_wsa(s, WSAEOPNOTSUPP);
+	if (from && (!fromlen || *fromlen < addr_size(s->family)))
+		return sock_fail_wsa(s, WSAEFAULT);
+	m.msg_name = &ss;
+	m.msg_namelen = sizeof(ss);
+	m.msg_iov = iov;
+	m.msg_iovlen = n;
+	r = do_recvmsg(s, &m, fl);
+	if (r < 0)
+		return sock_fail(s, -r);
+	if (from && m.msg_namelen && s->type != SOCK_STREAM)
+		addr_out(&ss, from, fromlen);
+	if (got)
+		*got = (DWORD)r;
+	*flags = 0;
+	return sock_done(s, 0);
+}
+
+WINFN(int) ws_WSARecv(SOCKET s, WSABUF *bufs, DWORD n, DWORD *got,
+		      DWORD *flags, void *ov, void *cb)
+{
+	return ws_WSARecvFrom(s, bufs, n, got, flags, NULL, NULL, ov, cb);
+}
+
+/* Options. */
+
+#define WIN_SOL_SOCKET    0xffff
+#define WIN_IPPROTO_IP    0
+#define WIN_IPPROTO_TCP   6
+#define WIN_IPPROTO_IPV6  41
+
+enum opt_kind {
+	OPT_INT,	/* an int (a BOOL may be given as one byte) */
+	OPT_BYTES,	/* passed through: same layout on both */
+	OPT_LINGER,	/* struct linger of two u_shorts */
+	OPT_DONTLINGER,	/* SO_DONTLINGER: the inverse of linger's on/off */
+	OPT_EXCLUSIVE,	/* SO_EXCLUSIVEADDRUSE: the host's default */
+	OPT_TIMEOUT,	/* a DWORD of milliseconds, a timeval in the host */
+	OPT_BUFSIZE,	/* the host reports twice what was set */
+	OPT_ERROR,	/* SO_ERROR, as a WSA code */
+	OPT_MAXMSG,	/* SO_MAX_MSG_SIZE, which the host doesn't have */
+	OPT_MREQ_SRC,	/* ip_mreq_source, whose last two fields swap */
+};
+
+static const struct sockopt {
+	int wlevel, wname;
+	int level, name;
+	enum opt_kind kind;
+} sockopts[] = {
+	{ WIN_SOL_SOCKET, 0x0001, SOL_SOCKET, SO_DEBUG, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0002, SOL_SOCKET, SO_ACCEPTCONN, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0004, SOL_SOCKET, SO_REUSEADDR, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0008, SOL_SOCKET, SO_KEEPALIVE, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0010, SOL_SOCKET, SO_DONTROUTE, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0020, SOL_SOCKET, SO_BROADCAST, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x0080, SOL_SOCKET, SO_LINGER, OPT_LINGER },
+	{ WIN_SOL_SOCKET, 0x0100, SOL_SOCKET, SO_OOBINLINE, OPT_INT },
+	{ WIN_SOL_SOCKET, ~0x0080, SOL_SOCKET, SO_LINGER, OPT_DONTLINGER },
+	{ WIN_SOL_SOCKET, ~0x0004, SOL_SOCKET, SO_REUSEADDR, OPT_EXCLUSIVE },
+	{ WIN_SOL_SOCKET, 0x1001, SOL_SOCKET, SO_SNDBUF, OPT_BUFSIZE },
+	{ WIN_SOL_SOCKET, 0x1002, SOL_SOCKET, SO_RCVBUF, OPT_BUFSIZE },
+	{ WIN_SOL_SOCKET, 0x1003, SOL_SOCKET, SO_SNDLOWAT, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x1004, SOL_SOCKET, SO_RCVLOWAT, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x1005, SOL_SOCKET, SO_SNDTIMEO, OPT_TIMEOUT },
+	{ WIN_SOL_SOCKET, 0x1006, SOL_SOCKET, SO_RCVTIMEO, OPT_TIMEOUT },
+	{ WIN_SOL_SOCKET, 0x1007, SOL_SOCKET, SO_ERROR, OPT_ERROR },
+	{ WIN_SOL_SOCKET, 0x1008, SOL_SOCKET, SO_TYPE, OPT_INT },
+	{ WIN_SOL_SOCKET, 0x2003, SOL_SOCKET, SO_TYPE, OPT_MAXMSG },
+	{ WIN_IPPROTO_IP, 1, IPPROTO_IP, IP_OPTIONS, OPT_BYTES },
+	{ WIN_IPPROTO_IP, 2, IPPROTO_IP, IP_HDRINCL, OPT_INT },
+	{ WIN_IPPROTO_IP, 3, IPPROTO_IP, IP_TOS, OPT_INT },
+	{ WIN_IPPROTO_IP, 4, IPPROTO_IP, IP_TTL, OPT_INT },
+	{ WIN_IPPROTO_IP, 9, IPPROTO_IP, IP_MULTICAST_IF, OPT_BYTES },
+	{ WIN_IPPROTO_IP, 10, IPPROTO_IP, IP_MULTICAST_TTL, OPT_INT },
+	{ WIN_IPPROTO_IP, 11, IPPROTO_IP, IP_MULTICAST_LOOP, OPT_INT },
+	{ WIN_IPPROTO_IP, 12, IPPROTO_IP, IP_ADD_MEMBERSHIP, OPT_BYTES },
+	{ WIN_IPPROTO_IP, 13, IPPROTO_IP, IP_DROP_MEMBERSHIP, OPT_BYTES },
+	{ WIN_IPPROTO_IP, 15, IPPROTO_IP, IP_ADD_SOURCE_MEMBERSHIP, OPT_MREQ_SRC },
+	{ WIN_IPPROTO_IP, 16, IPPROTO_IP, IP_DROP_SOURCE_MEMBERSHIP, OPT_MREQ_SRC },
+	{ WIN_IPPROTO_IP, 17, IPPROTO_IP, IP_BLOCK_SOURCE, OPT_MREQ_SRC },
+	{ WIN_IPPROTO_IP, 18, IPPROTO_IP, IP_UNBLOCK_SOURCE, OPT_MREQ_SRC },
+	{ WIN_IPPROTO_TCP, 1, IPPROTO_TCP, TCP_NODELAY, OPT_INT },
+	{ WIN_IPPROTO_TCP, 3, IPPROTO_TCP, TCP_KEEPIDLE, OPT_INT },
+	{ WIN_IPPROTO_TCP, 16, IPPROTO_TCP, TCP_KEEPCNT, OPT_INT },
+	{ WIN_IPPROTO_TCP, 17, IPPROTO_TCP, TCP_KEEPINTVL, OPT_INT },
+	{ WIN_IPPROTO_IPV6, 4, IPPROTO_IPV6, IPV6_UNICAST_HOPS, OPT_INT },
+	{ WIN_IPPROTO_IPV6, 9, IPPROTO_IPV6, IPV6_MULTICAST_IF, OPT_INT },
+	{ WIN_IPPROTO_IPV6, 10, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, OPT_INT },
+	{ WIN_IPPROTO_IPV6, 11, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, OPT_INT },
+	{ WIN_IPPROTO_IPV6, 12, IPPROTO_IPV6, IPV6_JOIN_GROUP, OPT_BYTES },
+	{ WIN_IPPROTO_IPV6, 13, IPPROTO_IPV6, IPV6_LEAVE_GROUP, OPT_BYTES },
+	{ WIN_IPPROTO_IPV6, 27, IPPROTO_IPV6, IPV6_V6ONLY, OPT_INT },
+};
+
+/* The option, or NULL with WSAEINVAL (unknown level) or WSAENOPROTOOPT set. */
+static const struct sockopt *sockopt_find(int level, int name)
+{
+	int level_known = 0;
+
+	for (size_t i = 0; i < sizeof(sockopts) / sizeof(sockopts[0]); i++) {
+		if (sockopts[i].wlevel != level)
+			continue;
+		level_known = 1;
+		if (sockopts[i].wname == name)
+			return &sockopts[i];
+	}
+	win_set_error(level_known ? WSAENOPROTOOPT : WSAEINVAL);
+	return NULL;
+}
+
+struct win_linger {
+	unsigned short onoff, linger;
+};
+
+/* ip_mreq_source: Windows puts the source before the interface. */
+struct win_mreq_source {
+	BYTE group[4], source[4], iface[4];
+};
+
+WINFN(int) ws_setsockopt(SOCKET h, int level, int name, const char *val, int len)
+{
+	struct sock *s = sock_get(h);
+	const struct sockopt *o;
+	int v = 0, r;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (!(o = sockopt_find(level, name)))
+		return sock_fail_wsa(s, win_get_error());
+	if (!val || len < 1)
+		return sock_fail_wsa(s, WSAEFAULT);
+	if (len >= (int)sizeof(int))
+		memcpy(&v, val, sizeof(int));
+	else
+		v = (BYTE)val[0];
+
+	switch (o->kind) {
+	case OPT_INT:
+	case OPT_BUFSIZE:
+		r = setsockopt(s->fd, o->level, o->name, &v, sizeof(v));
+		break;
+	case OPT_BYTES:
+		r = setsockopt(s->fd, o->level, o->name, val, (socklen_t)len);
+		break;
+	case OPT_LINGER:
+	case OPT_DONTLINGER: {
+		struct linger l = { 0, 0 };
+		socklen_t ll = sizeof(l);
+
+		if (o->kind == OPT_LINGER) {
+			struct win_linger wl;
+
+			if (len < (int)sizeof(wl))
+				return sock_fail_wsa(s, WSAEFAULT);
+			memcpy(&wl, val, sizeof(wl));
+			l.l_onoff = wl.onoff != 0;
+			l.l_linger = wl.linger;
+		} else {
+			getsockopt(s->fd, SOL_SOCKET, SO_LINGER, &l, &ll);
+			l.l_onoff = !v;
+		}
+		r = setsockopt(s->fd, SOL_SOCKET, SO_LINGER, &l, sizeof(l));
+		break;
+	}
+	case OPT_EXCLUSIVE:
+		/* Without SO_REUSEADDR the host's binding is already exclusive. */
+		r = 0;
+		if (v) {
+			int off = 0;
+
+			r = setsockopt(s->fd, SOL_SOCKET, SO_REUSEADDR, &off, sizeof(off));
+		}
+		break;
+	case OPT_TIMEOUT: {
+		struct timeval tv;
+
+		if (len < (int)sizeof(DWORD))
+			return sock_fail_wsa(s, WSAEFAULT);
+		tv.tv_sec = (DWORD)v / 1000;
+		tv.tv_usec = (DWORD)v % 1000 * 1000;
+		r = setsockopt(s->fd, o->level, o->name, &tv, sizeof(tv));
+		break;
+	}
+	case OPT_MREQ_SRC: {
+		struct win_mreq_source w;
+		struct ip_mreq_source m;
+
+		if (len < (int)sizeof(w))
+			return sock_fail_wsa(s, WSAEFAULT);
+		memcpy(&w, val, sizeof(w));
+		memcpy(&m.imr_multiaddr, w.group, 4);
+		memcpy(&m.imr_sourceaddr, w.source, 4);
+		memcpy(&m.imr_interface, w.iface, 4);
+		r = setsockopt(s->fd, o->level, o->name, &m, sizeof(m));
+		break;
+	}
+	default:	/* read-only */
+		return sock_fail_wsa(s, WSAENOPROTOOPT);
+	}
+	if (r < 0)
+		return sock_fail(s, errno);
+	return sock_done(s, 0);
+}
+
+WINFN(int) ws_getsockopt(SOCKET h, int level, int name, char *val, int *len)
+{
+	struct sock *s = sock_get(h);
+	const struct sockopt *o;
+	socklen_t sl;
+	int v = 0;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (!(o = sockopt_find(level, name)))
+		return sock_fail_wsa(s, win_get_error());
+	if (!val || !len)
+		return sock_fail_wsa(s, WSAEFAULT);
+
+	switch (o->kind) {
+	case OPT_BYTES:
+		if (*len < 0)
+			return sock_fail_wsa(s, WSAEFAULT);
+		sl = (socklen_t)*len;
+		if (getsockopt(s->fd, o->level, o->name, val, &sl) < 0)
+			return sock_fail(s, errno);
+		*len = (int)sl;
+		return sock_done(s, 0);
+	case OPT_LINGER: {
+		struct linger l;
+		struct win_linger wl;
+
+		if (*len < (int)sizeof(wl))
+			return sock_fail_wsa(s, WSAEFAULT);
+		sl = sizeof(l);
+		if (getsockopt(s->fd, SOL_SOCKET, SO_LINGER, &l, &sl) < 0)
+			return sock_fail(s, errno);
+		wl.onoff = l.l_onoff != 0;
+		wl.linger = (unsigned short)l.l_linger;
+		memcpy(val, &wl, sizeof(wl));
+		*len = sizeof(wl);
+		return sock_done(s, 0);
+	}
+	case OPT_MREQ_SRC:
+		return sock_fail_wsa(s, WSAENOPROTOOPT);
+	default:
+		break;
+	}
+
+	if (*len < (int)sizeof(int))
+		return sock_fail_wsa(s, WSAEFAULT);
+	switch (o->kind) {
+	case OPT_DONTLINGER: {
+		struct linger l;
+
+		sl = sizeof(l);
+		if (getsockopt(s->fd, SOL_SOCKET, SO_LINGER, &l, &sl) < 0)
+			return sock_fail(s, errno);
+		v = !l.l_onoff;
+		break;
+	}
+	case OPT_TIMEOUT: {
+		struct timeval tv;
+
+		sl = sizeof(tv);
+		if (getsockopt(s->fd, o->level, o->name, &tv, &sl) < 0)
+			return sock_fail(s, errno);
+		v = (int)(tv.tv_sec * 1000 + tv.tv_usec / 1000);
+		break;
+	}
+	case OPT_ERROR:
+		/* A connect failure select already collected comes first. */
+		if (s->conn_err) {
+			v = wsa_from_errno(s->conn_err);
+			s->conn_err = 0;
+			break;
+		}
+		sl = sizeof(v);
+		if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &v, &sl) < 0)
+			return sock_fail(s, errno);
+		v = v ? wsa_from_errno(v) : 0;
+		break;
+	case OPT_MAXMSG:
+		if (s->type == SOCK_STREAM)
+			return sock_fail_wsa(s, WSAENOPROTOOPT);
+		v = s->family == AF_INET6 ? 65527 : 65507;
+		break;
+	default:
+		sl = sizeof(v);
+		if (getsockopt(s->fd, o->level, o->name, &v, &sl) < 0)
+			return sock_fail(s, errno);
+		if (sl < sizeof(v))		/* some IP options come as a byte */
+			v &= (1 << (8 * sl)) - 1;
+		if (o->kind == OPT_BUFSIZE)
+			v /= 2;
+		else if (o->kind == OPT_EXCLUSIVE)
+			v = !v;
+		break;
+	}
+	memcpy(val, &v, sizeof(v));
+	*len = sizeof(v);
+	return sock_done(s, 0);
+}
+
+/*
+ * Winsock 1 numbered the IP options differently; wsock32 takes those and
+ * means the same options.
+ */
+static int ws1_ip_option(int level, int name)
+{
+	static const BYTE v2[] = { 0, 1, 9, 10, 11, 12, 13, 4, 3, 14 };
+
+	if (level != WIN_IPPROTO_IP || name < 2 || name > 9)
+		return name;
+	return v2[name];
+}
+
+WINFN(int) ws1_setsockopt(SOCKET s, int level, int name, const char *val, int len)
+{
+	return ws_setsockopt(s, level, ws1_ip_option(level, name), val, len);
+}
+
+WINFN(int) ws1_getsockopt(SOCKET s, int level, int name, char *val, int *len)
+{
+	return ws_getsockopt(s, level, ws1_ip_option(level, name), val, len);
+}
+
+#define WIN_FIONBIO     0x8004667e
+#define WIN_FIONREAD    0x4004667f
+#define WIN_SIOCATMARK  0x40047307
+
+WINFN(int) ws_ioctlsocket(SOCKET h, LONG cmd, ULONG *arg)
+{
+	struct sock *s = sock_get(h);
+	int v, fl;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (!arg)
+		return sock_fail_wsa(s, WSAEFAULT);
+	switch ((DWORD)cmd) {
+	case WIN_FIONBIO:
+		fl = fcntl(s->fd, F_GETFL);
+		if (fl < 0 || fcntl(s->fd, F_SETFL,
+				    *arg ? fl | O_NONBLOCK : fl & ~O_NONBLOCK) < 0)
+			return sock_fail(s, errno);
+		s->nonblock = *arg != 0;
+		return sock_done(s, 0);
+	case WIN_FIONREAD:
+		/* A listening socket has nothing to read, not an error. */
+		if (ioctl(s->fd, FIONREAD, &v) < 0)
+			v = 0;
+		*arg = (ULONG)v;
+		return sock_done(s, 0);
+	case WIN_SIOCATMARK:
+		/* TRUE when no urgent data waits, the host's answer inverted. */
+		if (ioctl(s->fd, SIOCATMARK, &v) < 0)
+			return sock_fail(s, errno);
+		*arg = !v;
+		return sock_done(s, 0);
+	default:
+		return sock_fail_wsa(s, WSAEINVAL);
+	}
+}
+
+static int sock_name(SOCKET h, void *addr, int *len, int peer)
+{
+	struct sock *s = sock_get(h);
+	struct sockaddr_storage ss;
+	socklen_t sl = sizeof(ss);
+	int err;
+
+	if (!s)
+		return SOCKET_ERROR;
+	if (!addr || !len)
+		return sock_fail_wsa(s, WSAEFAULT);
+	if ((peer ? getpeername : getsockname)(s->fd, (struct sockaddr *)&ss, &sl) < 0)
+		return sock_fail(s, errno);
+	/* Windows has no name for a socket that isn't bound yet. */
+	if (!peer && !sock_bound(s))
+		return sock_fail_wsa(s, WSAEINVAL);
+	if ((err = addr_out(&ss, addr, len)))
+		return sock_fail_wsa(s, err);
+	return sock_done(s, 0);
+}
+
+WINFN(int) ws_getpeername(SOCKET s, void *addr, int *len)
+{
+	return sock_name(s, addr, len, 1);
+}
+
+WINFN(int) ws_getsockname(SOCKET s, void *addr, int *len)
+{
+	return sock_name(s, addr, len, 0);
+}
+
+/* Winsock 1's blocking hooks: blocking calls block in the host instead. */
+WINFN(int) ws_WSACancelBlockingCall(void) { return 0; }
+WINFN(BOOL) ws_WSAIsBlocking(void) { return FALSE; }
+WINFN(void *) ws_WSASetBlockingHook(void *hook) { (void)hook; return NULL; }
+WINFN(int) ws_WSAUnhookBlockingHook(void) { return 0; }
+
+/* struct timeval as Windows lays it out: two LONGs, on x64 as well. */
+struct win_timeval {
+	LONG sec, usec;
+};
+
+/* Milliseconds until deadline (-1: none), from a timeout on entry. */
+static int remaining_ms(const struct timespec *deadline)
+{
+	struct timespec now;
+	long long ms;
+
+	if (!deadline)
+		return -1;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	ms = (long long)(deadline->tv_sec - now.tv_sec) * 1000 +
+	     (deadline->tv_nsec - now.tv_nsec + 999999) / 1000000;
+	return ms < 0 ? 0 : ms > INT_MAX ? INT_MAX : (int)ms;
+}
+
+static void deadline_after(struct timespec *d, long long ms)
+{
+	clock_gettime(CLOCK_MONOTONIC, d);
+	d->tv_sec += ms / 1000;
+	d->tv_nsec += ms % 1000 * 1000000;
+	if (d->tv_nsec >= 1000000000) {
+		d->tv_sec++;
+		d->tv_nsec -= 1000000000;
+	}
+}
+
+/* poll() that keeps waiting out the time left when a signal interrupts it. */
+static int poll_until(struct pollfd *p, size_t n, const struct timespec *deadline)
+{
+	int r;
+
+	while ((r = poll(p, n, remaining_ms(deadline))) < 0 && errno == EINTR)
+		;
+	return r;
+}
+
+struct select_entry {
+	SOCKET h;
+	struct sock *s;
+};
+
+/* Index of h in the table, adding it (with a reference) if new; -1 if not a socket. */
+static int select_add(struct select_entry *t, struct pollfd *p, size_t *n,
+		      SOCKET h, short events)
+{
+	size_t i;
+
+	for (i = 0; i < *n && t[i].h != h; i++)
+		;
+	if (i == *n) {
+		struct kobject *obj = NULL;
+
+		if (h && h != INVALID_SOCKET && (UINT_PTR)(DWORD)h == h)
+			obj = handle_ref((HANDLE)h, KOBJ_SOCKET);
+		if (!obj)
+			return -1;
+		t[i].h = h;
+		t[i].s = (struct sock *)obj;
+		p[i].fd = t[i].s->fd;
+		p[i].events = 0;
+		p[i].revents = 0;
+		(*n)++;
+	}
+	p[i].events |= events;
+	return (int)i;
+}
+
+/*
+ * Settles a connect select saw finish: whether it worked, keeping the error
+ * (which reading SO_ERROR clears in the host) for getsockopt to report.
+ */
+static void select_connect(struct sock *s, struct pollfd *p)
+{
+	int err = 0;
+	socklen_t el = sizeof(err);
+
+	if (!s->connecting || !(p->revents & (POLLOUT | POLLERR | POLLHUP)))
+		return;
+	if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &el) < 0)
+		err = errno;
+	s->connecting = 0;
+	s->conn_err = err;
+}
+
+WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
+		     const struct win_timeval *timeout)
+{
+	win_fd_set *sets[3] = { r, w, e };
+	static const short wants[3] = { POLLIN, POLLOUT, POLLPRI };
+	struct select_entry *t;
+	struct pollfd *p;
+	struct timespec deadline;
+	size_t total = 0, n = 0;
+	int ready = 0, ret;
+
+	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST))
+		return fail(WSANOTINITIALISED);
+	for (int k = 0; k < 3; k++)
+		if (sets[k])
+			total += sets[k]->fd_count;
+	/* With nothing to wait on, Windows refuses rather than sleeping. */
+	if (!total)
+		return fail(WSAEINVAL);
+	t = calloc(total, sizeof(*t));
+	p = calloc(total, sizeof(*p));
+	if (!t || !p) {
+		free(t);
+		free(p);
+		return fail(WSAENOBUFS);
+	}
+	ret = 0;
+	for (int k = 0; k < 3 && !ret; k++)
+		for (UINT i = 0; sets[k] && i < sets[k]->fd_count; i++)
+			if (select_add(t, p, &n, sets[k]->fd_array[i], wants[k]) < 0) {
+				ret = fail(WSAENOTSOCK);
+				break;
+			}
+	if (!ret) {
+		/* A connect under way finishes as writable or as an exception. */
+		for (size_t i = 0; i < n; i++)
+			if (t[i].s->connecting)
+				p[i].events |= POLLOUT;
+		if (timeout) {
+			long long ms = (long long)timeout->sec * 1000 +
+				       (timeout->usec + 999) / 1000;
+
+			deadline_after(&deadline, ms < 0 ? 0 : ms);
+		}
+		if (poll_until(p, n, timeout ? &deadline : NULL) < 0)
+			ret = fail(wsa_from_errno(errno));
+	}
+	if (!ret) {
+		for (size_t i = 0; i < n; i++)
+			select_connect(t[i].s, &p[i]);
+		for (int k = 0; k < 3; k++) {
+			UINT kept = 0;
+
+			for (UINT i = 0; sets[k] && i < sets[k]->fd_count; i++) {
+				SOCKET h = sets[k]->fd_array[i];
+				size_t j;
+				short rv;
+				int on;
+
+				for (j = 0; t[j].h != h; j++)
+					;
+				rv = p[j].revents;
+				/* A failed connect is an exception and nothing else. */
+				if (t[j].s->conn_err && (p[j].events & POLLOUT) &&
+				    !(rv & POLLIN))
+					on = k == 2;
+				else if (k == 0)
+					on = (rv & (POLLIN | POLLHUP | POLLERR)) != 0;
+				else if (k == 1)
+					on = (rv & (POLLOUT | POLLERR)) != 0 &&
+					     !t[j].s->connecting;
+				else
+					on = (rv & POLLPRI) != 0;
+				if (on)
+					sets[k]->fd_array[kept++] = h;
+			}
+			if (sets[k]) {
+				sets[k]->fd_count = kept;
+				ready += kept;
+			}
+		}
+		ret = ready;
+	}
+	for (size_t i = 0; i < n; i++)
+		kobj_unref(&t[i].s->obj);
+	free(t);
+	free(p);
+	return ret;
+}
+
+WINFN(int) ws___WSAFDIsSet(SOCKET s, win_fd_set *set)
+{
+	if (set)
+		for (UINT i = 0; i < set->fd_count; i++)
+			if (set->fd_array[i] == s)
+				return 1;
+	return 0;
+}
+
+/* WSAPoll: poll() with Windows' event bits. */
+typedef struct {
+	SOCKET fd;
+	short events, revents;
+} WSAPOLLFD;
+
+#define WIN_POLLERR     0x0001
+#define WIN_POLLHUP     0x0002
+#define WIN_POLLNVAL    0x0004
+#define WIN_POLLWRNORM  0x0010
+#define WIN_POLLWRBAND  0x0020
+#define WIN_POLLRDNORM  0x0100
+#define WIN_POLLRDBAND  0x0200
+#define WIN_POLLPRI     0x0400
+
+static const struct { short win, host; } poll_bits[] = {
+	{ WIN_POLLERR, POLLERR }, { WIN_POLLHUP, POLLHUP },
+	{ WIN_POLLNVAL, POLLNVAL }, { WIN_POLLWRNORM, POLLOUT },
+	{ WIN_POLLWRBAND, POLLWRBAND }, { WIN_POLLRDNORM, POLLIN },
+	{ WIN_POLLRDBAND, POLLRDBAND }, { WIN_POLLPRI, POLLPRI },
+};
+
+static short poll_map(short bits, int to_host)
+{
+	short out = 0;
+
+	for (size_t i = 0; i < sizeof(poll_bits) / sizeof(poll_bits[0]); i++)
+		if (bits & (to_host ? poll_bits[i].win : poll_bits[i].host))
+			out |= to_host ? poll_bits[i].host : poll_bits[i].win;
+	return out;
+}
+
+WINFN(int) ws_WSAPoll(WSAPOLLFD *fds, ULONG n, int timeout)
+{
+	struct sock **socks;
+	struct pollfd *p;
+	struct timespec deadline;
+	int ret = 0;
+
+	if (!__atomic_load_n(&started, __ATOMIC_SEQ_CST))
+		return fail(WSANOTINITIALISED);
+	if (!fds || !n)
+		return fail(WSAEINVAL);
+	socks = calloc(n, sizeof(*socks));
+	p = calloc(n, sizeof(*p));
+	if (!socks || !p) {
+		free(socks);
+		free(p);
+		return fail(WSAENOBUFS);
+	}
+	for (ULONG i = 0; i < n; i++) {
+		struct kobject *obj = NULL;
+
+		fds[i].revents = 0;
+		if (fds[i].fd && fds[i].fd != INVALID_SOCKET && (UINT_PTR)(DWORD)fds[i].fd == fds[i].fd)
+			obj = handle_ref((HANDLE)fds[i].fd, KOBJ_SOCKET);
+		socks[i] = (struct sock *)obj;
+		/* What isn't a socket is reported as such, as poll does. */
+		p[i].fd = obj ? socks[i]->fd : -1;
+		p[i].events = poll_map(fds[i].events, 1);
+		if (!obj)
+			fds[i].revents = WIN_POLLNVAL;
+	}
+	if (timeout >= 0)
+		deadline_after(&deadline, timeout);
+	if (poll_until(p, n, timeout >= 0 ? &deadline : NULL) < 0)
+		ret = fail(wsa_from_errno(errno));
+	else
+		for (ULONG i = 0; i < n; i++) {
+			if (socks[i])
+				fds[i].revents = poll_map(p[i].revents, 0);
+			if (fds[i].revents)
+				ret++;
+		}
+	for (ULONG i = 0; i < n; i++)
+		if (socks[i])
+			kobj_unref(&socks[i]->obj);
+	free(socks);
+	free(p);
+	return ret;
+}
+
+/*
+ * Names: only the numeric addresses, "localhost" and port numbers resolve.
+ * Everything else is "host not found", as on a machine with no resolver to
+ * ask.
+ */
+
+static int is_localhost(const char *name)
+{
+	return name && !strcasecmp(name, "localhost");
+}
 
 WINFN(int) ws_gethostname(char *name, int len)
 {
@@ -285,6 +1564,8 @@ WINFN(struct win_hostent *) ws_gethostbyname(const char *name)
 {
 	struct in_addr a;
 
+	if (is_localhost(name))
+		name = "127.0.0.1";
 	if (!name || !inet_aton(name, &a)) {
 		win_set_error(WSAHOST_NOT_FOUND);
 		return NULL;
@@ -358,6 +1639,9 @@ WINFN(int) ws_getaddrinfo(const char *node, const char *service,
 	}
 	memset(&sa4, 0, sizeof(sa4));
 	memset(&sa6, 0, sizeof(sa6));
+	/* Not a number, so not for AI_NUMERICHOST. */
+	if (is_localhost(node) && !(hints && (hints->ai_flags & 4)))
+		node = family == WIN_AF_INET6 ? "::1" : "127.0.0.1";
 	if (!node) {
 		/* The wildcard or loopback address, by whether it's for a server. */
 		sa4.family = WIN_AF_INET;
@@ -502,7 +1786,13 @@ static const struct builtin_export exports[] = {
 	O(WSAStartup, 115),
 	O(WSACleanup, 116),
 	O(__WSAFDIsSet, 151),
+	E(WSAPoll),
+	E(WSARecv),
+	E(WSARecvFrom),
 	E(WSASend),
+	E(WSASendTo),
+	E(WSASocketA),
+	E(WSASocketW),
 	E(freeaddrinfo),
 	E(getaddrinfo),
 	E(getnameinfo),
@@ -519,7 +1809,7 @@ static const struct builtin_export wsock32_exports[] = {
 	O(connect, 4),
 	O(getpeername, 5),
 	O(getsockname, 6),
-	O(getsockopt, 7),
+	{ "getsockopt", 7, (void *)ws1_getsockopt },
 	O(htonl, 8),
 	O(htons, 9),
 	O(inet_addr, 10),
@@ -533,7 +1823,7 @@ static const struct builtin_export wsock32_exports[] = {
 	O(select, 18),
 	O(send, 19),
 	O(sendto, 20),
-	O(setsockopt, 21),
+	{ "setsockopt", 21, (void *)ws1_setsockopt },
 	O(shutdown, 22),
 	O(socket, 23),
 	O(gethostbyaddr, 51),
