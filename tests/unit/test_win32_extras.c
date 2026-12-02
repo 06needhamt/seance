@@ -907,6 +907,95 @@ static void test_winsock_sockets(void)
 	mod_free(m);
 }
 
+/*
+ * Two selects waiting on the exceptions of one socket whose connect is still
+ * pending: whichever settles the connect, both go on waiting for urgent data.
+ * A listener with a full accept queue keeps the connect pending until the
+ * queue is drained, so both are in their wait before it completes.
+ */
+static int (WINAPI *shared_select)(int, void *, void *, void *, const void *);
+static UINT_PTR shared_sock;
+
+static DWORD WINAPI shared_select_thread(LPVOID arg)
+{
+	struct ws_fdset es = { 1, { shared_sock } };
+	struct { LONG sec, usec; } t = { 10, 0 };
+
+	return (DWORD)shared_select(0, NULL, NULL, &es, &t);
+}
+
+static void test_winsock_select_shared(void)
+{
+	struct module *m = mod_load("ws2_32.dll", NULL);
+	struct module *k = mod_load("kernel32.dll", NULL);
+	CHECK(m != NULL && k != NULL);
+	if (!m || !k)
+		return;
+	FN(m, int, WSAStartup, WORD, void *);
+	FN(m, int, WSACleanup, void);
+	FN(m, UINT_PTR, socket, int, int, int);
+	FN(m, int, closesocket, UINT_PTR);
+	FN(m, int, bind, UINT_PTR, const void *, int);
+	FN(m, int, listen, UINT_PTR, int);
+	FN(m, UINT_PTR, accept, UINT_PTR, void *, int *);
+	FN(m, int, connect, UINT_PTR, const void *, int);
+	FN(m, int, getsockname, UINT_PTR, void *, int *);
+	FN(m, int, ioctlsocket, UINT_PTR, LONG, ULONG *);
+	FN(m, int, send, UINT_PTR, const char *, int, int);
+	FN(m, int, recv, UINT_PTR, char *, int, int);
+	FN(k, HANDLE, CreateThread, LPSECURITY_ATTRIBUTES, SIZE_T,
+	   LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+	FN(k, DWORD, WaitForSingleObject, HANDLE, DWORD);
+	FN(k, BOOL, GetExitCodeThread, HANDLE, LPDWORD);
+	FN(k, BOOL, CloseHandle, HANDLE);
+	struct { WORD ver, high; char d[257], s[129]; unsigned short a, b; char *v; } data;
+	struct ws_addr4 lo = { 2, 0, { 127, 0, 0, 1 }, { 0 } }, a;
+	ULONG arg = 1;
+	char c = 0;
+	int len = sizeof(a);
+
+	CHECK_EQ(WSAStartup(0x0202, &data), 0);
+	shared_select = (void *)get(m, "select");
+	UINT_PTR srv = socket(2, 1, 6), fill = socket(2, 1, 6);
+	CHECK_EQ(bind(srv, &lo, sizeof(lo)), 0);
+	CHECK_EQ(listen(srv, 0), 0);
+	CHECK_EQ(getsockname(srv, &a, &len), 0);
+	/* One connection fills the queue; the next one waits behind it. */
+	CHECK_EQ(connect(fill, &a, sizeof(a)), 0);
+	shared_sock = socket(2, 1, 6);
+	CHECK_EQ(ioctlsocket(shared_sock, 0x8004667e /* FIONBIO */, &arg), 0);
+	CHECK_EQ(connect(shared_sock, &a, sizeof(a)), -1);
+	HANDLE t[2];
+	for (int i = 0; i < 2; i++)
+		t[i] = CreateThread(NULL, 0, shared_select_thread, NULL, 0, NULL);
+	usleep(300 * 1000);
+	/* Draining the queue lets the pending connect through. */
+	UINT_PTR a1 = accept(srv, NULL, NULL), a2 = accept(srv, NULL, NULL);
+	CHECK(a1 != ~(UINT_PTR)0 && a2 != ~(UINT_PTR)0);
+	usleep(300 * 1000);
+	/* The connect is in; the selects are still waiting. */
+	CHECK_EQ(WaitForSingleObject(t[0], 0), WAIT_TIMEOUT);
+	CHECK_EQ(WaitForSingleObject(t[1], 0), WAIT_TIMEOUT);
+	CHECK_EQ(send(a2, "!", 1, 1 /* MSG_OOB */), 1);
+	for (int i = 0; i < 2; i++) {
+		DWORD code = 0;
+		CHECK_EQ(WaitForSingleObject(t[i], 15000), WAIT_OBJECT_0);
+		CHECK(GetExitCodeThread(t[i], &code));
+		CHECK_EQ(code, 1);
+		CloseHandle(t[i]);
+	}
+	CHECK_EQ(recv(shared_sock, &c, 1, 1 /* MSG_OOB */), 1);
+	CHECK_EQ(c, '!');
+	closesocket(a1);
+	closesocket(a2);
+	closesocket(fill);
+	closesocket(shared_sock);
+	closesocket(srv);
+	CHECK_EQ(WSACleanup(), 0);
+	mod_free(m);
+	mod_free(k);
+}
+
 /* What the host's own databases say, for the tests to compare against. */
 static unsigned short host_http_port(void)
 {
@@ -2740,6 +2829,7 @@ int main(void)
 	test_msvcrt_files();
 	test_winsock();
 	test_winsock_sockets();
+	test_winsock_select_shared();
 	test_winsock_names();
 	test_zeroed_allocation();
 	test_ncrypt_and_graphics();

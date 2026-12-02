@@ -1368,7 +1368,8 @@ static int select_add(struct select_entry *t, struct pollfd *p, size_t *n,
 /*
  * Settles a connect select saw finish: whether it worked, keeping the error
  * (which reading SO_ERROR clears in the host) for getsockopt to report.
- * Only one thread settles it. Returns whether this call found it worked.
+ * Only one thread settles it; every wait that saw it finish learns whether
+ * the socket is now connected, so it keeps waiting for what it asked.
  */
 static int select_connect(struct sock *s, struct pollfd *p)
 {
@@ -1384,6 +1385,12 @@ static int select_connect(struct sock *s, struct pollfd *p)
 		s->connecting = 0;
 		s->conn_err = err;
 		ok = !err;
+	} else {
+		/*
+		 * Another wait settled it first: connected unless it failed,
+		 * which leaves the error pending or the socket in error.
+		 */
+		ok = !s->conn_err && !(p->revents & (POLLERR | POLLHUP));
 	}
 	pthread_mutex_unlock(&s->lock);
 	return ok;
