@@ -760,6 +760,29 @@ static void test_winsock_sockets(void)
 		CHECK_EQ(v, 0);
 	}
 	CHECK_EQ(closesocket(cli), 0);
+
+	/*
+	 * Waited on for writing alone, a refused connect never shows, and
+	 * select sleeps out its timeout rather than returning at once
+	 * (FFmpeg's connect loop waits this way).
+	 */
+	cli = socket(2, 1, 6);
+	arg = 1;
+	CHECK_EQ(ioctlsocket(cli, FIONBIO, &arg), 0);
+	connect(cli, &q, sizeof(q));
+	struct { LONG sec, usec; } quarter = { 0, 250000 };
+	struct timespec t0, t1;
+	ws.n = 1;
+	ws.s[0] = cli;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	CHECK_EQ(select(0, NULL, &ws, NULL, &quarter), 0);
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	CHECK((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000 >= 200);
+	CHECK_EQ(ws.n, 0);
+	es.n = 1;
+	es.s[0] = cli;
+	CHECK_EQ(select(0, NULL, NULL, &es, &five), 1);
+	CHECK_EQ(closesocket(cli), 0);
 	cli = socket(2, 1, 6);	/* and a blocking one fails outright */
 	CHECK_EQ(connect(cli, &q, sizeof(q)), -1);
 	CHECK_EQ(WSAGetLastError(), 10061);

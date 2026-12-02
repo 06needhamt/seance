@@ -562,6 +562,7 @@ WINFN(int) ws_connect(SOCKET h, const void *addr, int len)
 		return sock_fail_wsa(s, err);
 	if (connect(s->fd, (struct sockaddr *)&ss, sl) == 0) {
 		s->connecting = 0;
+		s->conn_err = 0;
 		return sock_done(s, 0);
 	}
 	err = errno;
@@ -1342,6 +1343,56 @@ static void select_connect(struct sock *s, struct pollfd *p)
 	s->conn_err = err;
 }
 
+/*
+ * Whether socket j is ready for set k (0 read, 1 write, 2 exception) after
+ * the last poll.
+ */
+static int select_ready(int k, const struct select_entry *t,
+			const struct pollfd *p, size_t j)
+{
+	short rv = p[j].revents;
+
+	/*
+	 * A failed connect is an exception and nothing else, until SO_ERROR
+	 * has been read.
+	 */
+	if (t[j].s->conn_err)
+		return k == 2;
+	if (k == 0)
+		return (rv & (POLLIN | POLLHUP | POLLERR)) != 0;
+	if (k == 1)
+		return (rv & (POLLOUT | POLLERR)) != 0 && !t[j].s->connecting;
+	return (rv & POLLPRI) != 0;
+}
+
+/* Counts the ready sockets in the sets; with keep, leaves only those in them. */
+static int select_results(win_fd_set *const *sets, const struct select_entry *t,
+			  const struct pollfd *p, int keep)
+{
+	int ready = 0;
+
+	for (int k = 0; k < 3; k++) {
+		UINT kept = 0;
+
+		for (UINT i = 0; sets[k] && i < sets[k]->fd_count; i++) {
+			SOCKET h = sets[k]->fd_array[i];
+			size_t j;
+
+			for (j = 0; t[j].h != h; j++)
+				;
+			if (!select_ready(k, t, p, j))
+				continue;
+			if (keep)
+				sets[k]->fd_array[kept] = h;
+			kept++;
+		}
+		if (sets[k] && keep)
+			sets[k]->fd_count = kept;
+		ready += kept;
+	}
+	return ready;
+}
+
 WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 		     const struct win_timeval *timeout)
 {
@@ -1386,45 +1437,29 @@ WINFN(int) ws_select(int nfds, win_fd_set *r, win_fd_set *w, win_fd_set *e,
 
 			deadline_after(&deadline, ms < 0 ? 0 : ms);
 		}
-		if (poll_until(p, n, timeout ? &deadline : NULL) < 0)
-			ret = fail(wsa_from_errno(errno));
-	}
-	if (!ret) {
-		for (size_t i = 0; i < n; i++)
-			select_connect(t[i].s, &p[i]);
-		for (int k = 0; k < 3; k++) {
-			UINT kept = 0;
-
-			for (UINT i = 0; sets[k] && i < sets[k]->fd_count; i++) {
-				SOCKET h = sets[k]->fd_array[i];
-				size_t j;
-				short rv;
-				int on;
-
-				for (j = 0; t[j].h != h; j++)
-					;
-				rv = p[j].revents;
-				/* A failed connect is an exception and nothing else. */
-				if (t[j].s->conn_err && (p[j].events & POLLOUT) &&
-				    !(rv & POLLIN))
-					on = k == 2;
-				else if (k == 0)
-					on = (rv & (POLLIN | POLLHUP | POLLERR)) != 0;
-				else if (k == 1)
-					on = (rv & (POLLOUT | POLLERR)) != 0 &&
-					     !t[j].s->connecting;
-				else
-					on = (rv & POLLPRI) != 0;
-				if (on)
-					sets[k]->fd_array[kept++] = h;
+		/*
+		 * The host reports some conditions (a hang-up, a failed
+		 * connect) whatever was asked, where Windows has nothing to
+		 * report in the sets given; such a socket is left out of the
+		 * rest of the wait, which runs to its timeout as on Windows.
+		 */
+		for (;;) {
+			if (poll_until(p, n, timeout ? &deadline : NULL) < 0) {
+				ret = fail(wsa_from_errno(errno));
+				break;
 			}
-			if (sets[k]) {
-				sets[k]->fd_count = kept;
-				ready += kept;
-			}
+			for (size_t i = 0; i < n; i++)
+				select_connect(t[i].s, &p[i]);
+			ready = select_results(sets, t, p, 0);
+			if (ready || (timeout && !remaining_ms(&deadline)))
+				break;
+			for (size_t i = 0; i < n; i++)
+				if (p[i].revents)
+					p[i].fd = -1;
 		}
-		ret = ready;
 	}
+	if (!ret)
+		ret = select_results(sets, t, p, 1);
 	for (size_t i = 0; i < n; i++)
 		kobj_unref(&t[i].s->obj);
 	free(t);
