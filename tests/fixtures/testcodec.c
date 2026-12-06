@@ -1037,6 +1037,10 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 			return ICERR_BADFORMAT;
 		if (latesize && !inst->cprev)
 			return EARLY_SIZE;
+		if (tall) {
+			BITMAPINFOHEADER t = taller((BITMAPINFOHEADER *)l1);
+			return max_size(&t);
+		}
 		return max_size((BITMAPINFOHEADER *)l1);
 	case ICM_COMPRESS_FRAMES_INFO: {
 		ICCOMPRESSFRAMES *f = (ICCOMPRESSFRAMES *)l1;
@@ -1058,6 +1062,8 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 		if (locked)
 			return ICERR_INTERNAL;
 		release(inst->cprev);
+		release(inst->ctall);	/* compress_tall sizes it anew */
+		inst->ctall = NULL;
 		if (!(inst->cprev = alloc(frame_bytes(in))))
 			return ICERR_MEMORY;
 		inst->cframe = 0;

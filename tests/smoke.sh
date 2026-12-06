@@ -435,8 +435,8 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 		"$fixtures/testcodec.dll" "$work/v.y4m" -o "$work/tall.avi" \
 		>/dev/null 2>&1
 	$emu "$harness" decode "$fixtures/testcodec.dll" "$work/tall.avi" \
-		--size 16x24 -o "$work/tall.y4m" 2>&1 |
-		grep -q "as 16x24, not 16x16 as its header says"
+		--size 16x24 -o "$work/tall.y4m" >"$work/tall.log" 2>&1
+	grep -q "as 16x24, not 16x16 as its header says" "$work/tall.log"
 	head -1 "$work/tall.y4m" | grep -q "^YUV4MPEG2 W16 H24 "
 	fails $emu "$harness" decode "$fixtures/testcodec.dll" "$work/tall.avi" \
 		--size 16 -o "$work/tall.y4m"

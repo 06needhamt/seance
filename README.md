@@ -716,7 +716,7 @@ or with `--keep-going` repeats the previous picture. `--size WxH` tells
 the decoder the picture the stream really holds where its header says
 otherwise: ADV601.dll codes a 240-line picture as a 243-line NTSC field
 (and 480 lines as 486) but labels it 240, so
-`decode wavelet.dll adv601.avi --size 320x243` reads it, as does
+`decode wavelet.dll adv601.avi --size 320x243 -o decoded.y4m` reads it, as does
 ADV601.dll itself. `.raw` output keeps
 the codec's output exactly, in whatever format it is. A DirectShow `.ax`
 server is loaded without registration, its decoder is connected between the
