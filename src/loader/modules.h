@@ -42,7 +42,11 @@ struct module {
  * Set VFW_FORCE_RELOC=1 to load every image away from its preferred base.
  */
 struct module *mod_load(const char *name, struct module *importer);
-int mod_any_attaching(void);
+/*
+ * Whether this thread is in a DLL's DllMain(DLL_PROCESS_ATTACH) or TLS
+ * callbacks, as a packed DLL's unpacker runs.
+ */
+int mod_attaching_here(void);
 
 /*
  * DLLs a DLL looked for with LoadLibrary and didn't find, as companions it

@@ -334,6 +334,17 @@ static void test_secure_strings(void)
 	CHECK_STR(d, "ab");
 	CHECK_EQ(snwprintf_s_(w, 4, (size_t)-1, w16("%s"), w16("xy")), 2);
 	CHECK_EQ(w[0], 'x'); CHECK_EQ(w[2], 0);	/* %s is wide, as in msvcr90 */
+	/* %n and unknown conversions are refused, writing nothing through. */
+	int written = 77;
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "a%n", &written), -1);
+	CHECK_EQ(written, 77);
+	CHECK_EQ(d[0], 0);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "%q"), -1);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "50%"), -1);
+	CHECK_EQ(snwprintf_s_(w, 4, (size_t)-1, w16("%n"), &written), -1);
+	CHECK_EQ(written, 77);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "%-3I64d%%", 7LL), 4);
+	CHECK_STR(d, "7  %");
 }
 
 /* The bounds-checked copies, _strset/_strnset and mbtowc. */
@@ -795,8 +806,9 @@ static void test_fp_status(void)
 	r = one / zero;			/* divide by zero: _SW_ZERODIVIDE */
 	(void)r;
 	CHECK(statusfp() & 0x08);
+	CHECK(clearfp() & 0x08);
 	r = one / 3.0;			/* inexact: _SW_INEXACT */
-	CHECK(clearfp() & 0x09);
+	CHECK_EQ(clearfp() & 0x09, 0x01);
 	CHECK_EQ(statusfp(), 0);
 }
 

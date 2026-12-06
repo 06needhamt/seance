@@ -301,8 +301,13 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 			if (!s->Misc.VirtualSize)
 				s->Misc.VirtualSize = s->SizeOfRawData;
 			s->SizeOfRawData = (DWORD)(len - s->PointerToRawData);
-			img->cut_from = s->VirtualAddress + s->SizeOfRawData;
-			img->cut_to = s->VirtualAddress + section_vsize(s);
+			if (!img->cuts &&
+			    !(img->cuts = calloc(img->nsections, sizeof(*img->cuts)))) {
+				vfw_set_error("out of memory");
+				goto fail;
+			}
+			img->cuts[img->ncuts].from = s->VirtualAddress + s->SizeOfRawData;
+			img->cuts[img->ncuts++].to = s->VirtualAddress + section_vsize(s);
 		}
 		if (s->SizeOfRawData &&
 		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {
@@ -387,6 +392,7 @@ void pe_free(struct pe_image *img)
 	if (img->base)
 		munmap(img->base, img->map_len);
 	free(img->sections);
+	free(img->cuts);
 	free(img->file);
 	free(img);
 }
@@ -589,9 +595,11 @@ int pe_map(struct pe_image *img, unsigned flags)
 	 * applying the rest would leave addresses pointing at the preferred
 	 * base, and the DLL would crash later, somewhere less obvious.
 	 */
-	if (img->cut_from < img->cut_to &&
-	    d->VirtualAddress < img->cut_to &&
-	    (uint64_t)d->VirtualAddress + d->Size > img->cut_from) {
+	for (unsigned i = 0; i < img->ncuts; i++) {
+		const struct pe_cut *c = &img->cuts[i];
+		if (c->from >= c->to || d->VirtualAddress >= c->to ||
+		    (uint64_t)d->VirtualAddress + d->Size <= c->from)
+			continue;
 		vfw_set_error("the file ends inside its relocations, so it "
 			      "cannot be loaded away from its preferred base "
 			      "0x%08llx (is it truncated?)",

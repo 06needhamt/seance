@@ -312,9 +312,14 @@ WINFN(LONG) rpc_NdrDllRegisterProxy(HMODULE dll,
 		builtin_export(&builtin_kernel32, "GetModuleFileNameA");
 	char cls[39], iid[39], key[128], path[MAX_PATH], n[16];
 	const GUID *c = factory_clsid(files, clsid);
+	int bad = 0;	/* a value not written */
 
 	if (!c)
 		return E_HANDLE;
+	/* The whole path, or nothing registered: one cut short is no use. */
+	DWORD len = module_name(dll, path, sizeof(path));
+	if (!len || len >= sizeof(path))
+		return E_FAIL;
 	guid_text(c, cls);
 	for (; *files; files++)
 		for (unsigned i = 0; i < (*files)->table_size; i++) {
@@ -323,24 +328,22 @@ WINFN(LONG) rpc_NdrDllRegisterProxy(HMODULE dll,
 				continue;
 			guid_text(v->header.piid, iid);
 			snprintf(key, sizeof(key), "Interface\\%s", iid);
-			if (set_string(key, NULL, (*files)->names[i] ?
-				       (*files)->names[i] : ""))
-				return E_ACCESSDENIED;
+			bad |= set_string(key, NULL, (*files)->names[i] ?
+					  (*files)->names[i] : "") != 0;
 			snprintf(key, sizeof(key), "Interface\\%s\\ProxyStubClsid32", iid);
-			set_string(key, NULL, cls);
+			bad |= set_string(key, NULL, cls) != 0;
 			snprintf(key, sizeof(key), "Interface\\%s\\NumMethods", iid);
 			snprintf(n, sizeof(n), "%lu",
 				 (unsigned long)v->header.dispatch_count);
-			set_string(key, NULL, n);
+			bad |= set_string(key, NULL, n) != 0;
 		}
 	snprintf(key, sizeof(key), "CLSID\\%s", cls);
-	set_string(key, NULL, "PSFactoryBuffer");
-	if (!module_name(dll, path, sizeof(path)))
-		return E_FAIL;
+	bad |= set_string(key, NULL, "PSFactoryBuffer") != 0;
 	snprintf(key, sizeof(key), "CLSID\\%s\\InProcServer32", cls);
-	set_string(key, NULL, path);
-	set_string(key, "ThreadingModel", "Both");
-	return S_OK;
+	bad |= set_string(key, NULL, path) != 0;
+	bad |= set_string(key, "ThreadingModel", "Both") != 0;
+	/* What was written stays, for another try to finish. */
+	return bad ? E_ACCESSDENIED : S_OK;
 }
 
 WINFN(LONG) rpc_NdrDllUnregisterProxy(HMODULE dll,

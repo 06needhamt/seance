@@ -138,7 +138,8 @@ static int in_unpacker(const void *ret)
 	struct module *c = win_caller_module(ret);
 
 	if (!c)
-		return mod_any_attaching(); /* packer code in allocated memory */
+		/* Packer code in allocated memory, run by a DllMain. */
+		return mod_attaching_here();
 	if (!c->img || c->attached)
 		return 0;
 	uintptr_t rva = (uintptr_t)((const BYTE *)ret - c->base);

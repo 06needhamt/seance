@@ -37,7 +37,9 @@ static int malformed(const char *value)
 	pid_t pid = fork();
 	if (!pid) {
 		setenv("VFW_CPU", value, 1);
-		_exit(cpu_mask_install() == -1 && cpu_masked() == -1 ? 0 : 1);
+		/* crash_install refuses it too, sanitizer build or not. */
+		_exit(cpu_mask_install() == -1 && cpu_masked() == -1 &&
+		      crash_install() == -1 ? 0 : 1);
 	}
 	int status;
 	waitpid(pid, &status, 0);

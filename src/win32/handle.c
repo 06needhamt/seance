@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #include "win32/handle.h"
@@ -152,11 +153,17 @@ BOOL handle_close(HANDLE h)
 
 struct kobject *kobj_find_named(const char *name)
 {
+	return kobj_find_named_ex(name, 0);
+}
+
+struct kobject *kobj_find_named_ex(const char *name, int caseless)
+{
 	struct kobject *found = NULL;
 
 	pthread_mutex_lock(&table_lock);
 	for (struct named *n = names; n && !found; n = n->next) {
-		if (strcmp(n->obj->name, name))
+		if (caseless ? strcasecmp(n->obj->name, name) :
+			       strcmp(n->obj->name, name))
 			continue;
 		/* Only while it is alive: it may be mid-destruction. */
 		int c = __atomic_load_n(&n->obj->refcount, __ATOMIC_SEQ_CST);

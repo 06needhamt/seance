@@ -27,6 +27,9 @@ void cpu_cpuid(unsigned leaf, unsigned subleaf, unsigned r[4]);
 /* Whether VFW_CPU masks anything; -1 if it is malformed. */
 int cpu_masked(void);
 
+/* Whether VFW_CPU is well formed: -1 (reported) if not. */
+int cpu_mask_check(void);
+
 /*
  * Checks VFW_CPU and, if it masks anything, turns on CPUID faulting for
  * the process (threads made afterwards inherit it). Call once the fault

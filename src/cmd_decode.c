@@ -883,28 +883,19 @@ struct orientation {
 	const void *buf;
 	const BITMAPINFOHEADER *out;
 	int upside_down;
+	/*
+	 * Held here, not by the check, so that they are freed and closed
+	 * even when the codec faults in it.
+	 */
+	BYTE *pic[2];
+	HIC hic;
 };
-
-static int yuv_upside_down(const struct cli_codec *codec,
-			   BITMAPINFOHEADER *in, const void *buf,
-			   const BITMAPINFOHEADER *out);
 
 static void check_orientation(void *arg)
 {
 	struct orientation *o = arg;
-
-	o->upside_down = yuv_upside_down(o->codec, o->in, o->buf, o->out);
-}
-
-static int yuv_upside_down(const struct cli_codec *codec,
-			   BITMAPINFOHEADER *in, const void *buf,
-			   const BITMAPINFOHEADER *out)
-{
+	const BITMAPINFOHEADER *out = o->out;
 	LONG w = out->biWidth, h = out->biHeight;
-	/* Packed 4:2:2 pairs pixels; planar 4:2:0 rounds its chroma up. */
-	if (!cli_yuv_kind(out) || h <= 1 || w <= 0 ||
-	    (cli_yuv_kind(out) != 1 && (w & 1)) || !codec->target[0])
-		return 0;
 	BITMAPINFOHEADER rgb = {
 		.biSize = sizeof(rgb), .biWidth = w, .biHeight = h,
 		.biPlanes = 1, .biBitCount = 24, .biCompression = BI_RGB,
@@ -915,40 +906,68 @@ static int yuv_upside_down(const struct cli_codec *codec,
 	 * Guarded, as the main loop's, so that a codec overrunning them here
 	 * faults (and goes unchecked) instead of corrupting the heap.
 	 */
-	BYTE *pic[2] = { guard_alloc(out->biSizeImage + (size_t)w * h * 2,
-				     "output buffer"),
-			 guard_alloc(rgb.biSizeImage, "output buffer") };
-	int ok = pic[0] && pic[1];
+	o->pic[0] = guard_alloc(out->biSizeImage + (size_t)w * h * 2,
+				"output buffer");
+	o->pic[1] = guard_alloc(rgb.biSizeImage, "output buffer");
+	int ok = o->pic[0] && o->pic[1];
 
 	for (int k = 0; k < 2 && ok; k++) {
-		HIC hic = cli_reopen_codec(codec, ICMODE_DECOMPRESS);
-		ok = hic && ic_send(hic, ICM_DECOMPRESS_QUERY, (DWORD_PTR)in,
-				    (DWORD_PTR)as[k]) == ICERR_OK &&
-		     ic_decompress_begin(hic, in, as[k]) == ICERR_OK;
+		o->hic = cli_reopen_codec(o->codec, ICMODE_DECOMPRESS);
+		ok = o->hic && ic_send(o->hic, ICM_DECOMPRESS_QUERY,
+				       (DWORD_PTR)o->in, (DWORD_PTR)as[k]) ==
+			       ICERR_OK &&
+		     ic_decompress_begin(o->hic, o->in, as[k]) == ICERR_OK;
 		/*
 		 * Closed without ICM_DECOMPRESS_END, as programs often do: one
 		 * that ends badly (WavCWAIP.dll) is then spared it once more.
 		 */
 		if (ok)
-			ok = (LONG)ic_decompress(hic, 0, in, (void *)buf,
+			ok = (LONG)ic_decompress(o->hic, 0, o->in, (void *)o->buf,
 						 (BITMAPINFOHEADER *)as[k],
-						 pic[k]) >= 0;
-		if (hic)
-			ic_close(hic);
+						 o->pic[k]) >= 0;
+		if (o->hic)
+			ic_close(o->hic);
+		o->hic = NULL;
 	}
 	unsigned long same = 0, flipped = 0;
 	if (ok) {
 		/* BGR24's memory rows run from the bottom. */
 		for (LONG y = 0; y < h; y += 4)
 			for (LONG x = 0; x < w; x += 4) {
-				int v = cli_luma_at(out, pic[0], x, y);
-				same += abs(v - cli_luma_at(&rgb, pic[1], x, h - 1 - y));
-				flipped += abs(v - cli_luma_at(&rgb, pic[1], x, y));
+				int v = cli_luma_at(out, o->pic[0], x, y);
+				same += abs(v - cli_luma_at(&rgb, o->pic[1], x, h - 1 - y));
+				flipped += abs(v - cli_luma_at(&rgb, o->pic[1], x, y));
 			}
 	}
-	guard_free(pic[0]);
-	guard_free(pic[1]);
-	return ok && flipped * 2 < same;
+	o->upside_down = ok && flipped * 2 < same;
+}
+
+static void close_orientation_codec(void *arg)
+{
+	ic_close(*(HIC *)arg);
+}
+
+/*
+ * Whether the codec writes its YUV output out upside down (see above); 0 if
+ * it faults finding out, in a second instance.
+ */
+static int yuv_upside_down(const struct cli_codec *codec,
+			   BITMAPINFOHEADER *in, const void *buf,
+			   const BITMAPINFOHEADER *out)
+{
+	LONG w = out->biWidth, h = out->biHeight;
+	/* Packed 4:2:2 pairs pixels; planar 4:2:0 rounds its chroma up. */
+	if (!cli_yuv_kind(out) || h <= 1 || w <= 0 ||
+	    (cli_yuv_kind(out) != 1 && (w & 1)) || !codec->target[0])
+		return 0;
+	struct orientation o = { codec, in, buf, out, 0, { NULL, NULL }, NULL };
+	int faulted = crash_try(check_orientation, &o);
+	/* Left open by the fault; closing it may fault too. */
+	if (o.hic)
+		crash_try(close_orientation_codec, &o.hic);
+	guard_free(o.pic[0]);
+	guard_free(o.pic[1]);
+	return !faulted && o.upside_down;
 }
 
 /* The first frame of the stream that decodes on its own, read into *buf. */
@@ -1263,9 +1282,7 @@ int cmd_decode(int argc, char **argv)
 		DWORD was = in->biSizeImage;
 		in->biSizeImage = (DWORD)key_size;
 		/* A codec that faults here (in a second instance) isn't checked. */
-		struct orientation chk = { &codec, in, key_buf, out, 0 };
-		int upside = !crash_try(check_orientation, &chk) &&
-			     chk.upside_down;
+		int upside = yuv_upside_down(&codec, in, key_buf, out);
 		in->biSizeImage = was;
 		free(key_buf);
 		BITMAPINFOHEADER *rgb = upside && !forced ?

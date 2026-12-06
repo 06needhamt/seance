@@ -83,8 +83,11 @@ extension after it (SSE3, SSSE3, SSE4, AVX), `nommx` everything from MMX
 up, `no3dnow` 3DNow!. `IsProcessorFeaturePresent` answers from the mask,
 and so does the `CPUID` instruction a codec runs itself: seance turns on
 the kernel's CPUID faulting (Intel since Ivy Bridge, AMD since Zen 2) and
-answers each `CPUID` in its fault handler (`src/runtime/cpumask.c`). On
-VP3 (`vp31vfw.dll`), whose own SSE2 code corrupts inter frames,
+answers each `CPUID` in its fault handler (`src/runtime/cpumask.c`).
+Where the CPU or kernel (before Linux 4.12, or a hypervisor that doesn't
+pass it on) can't fault on `CPUID`, seance warns, and only
+`IsProcessorFeaturePresent` is masked: a codec running `CPUID` itself
+still sees every extension. On VP3 (`vp31vfw.dll`), whose own SSE2 code corrupts inter frames,
 `VFW_CPU=nosse2` brings every frame to FFmpeg's quality.
 
 A zip of 1,668 old codec DLLs is the widest check. `seance sweep` finds
@@ -1078,7 +1081,7 @@ decodes below 40 dB.
 | `VFW_DIALOG` | `ok` makes modal dialogs and property sheets end with their default button (OK) instead of Cancel |
 | `VFW_ACM_FORMAT` | What `acmFormatChoose` answers: a format tag and, optionally, rate, channels and bits (`1,22050,1,8`), or `cancel` |
 | `VFW_OPEN_FILE`, `VFW_SAVE_FILE` | What `GetOpenFileName` and `GetSaveFileName` answer: a file, or `cancel` (the default) |
-| `VFW_CPU=no<ext>,...` | Hide CPU extensions (`mmx`, `sse`, `sse2`, `sse3`, `ssse3`, `sse4.1`, `sse4.2`, `avx`, `avx2`, each with those after it, and `3dnow`) from `IsProcessorFeaturePresent` and `CPUID` |
+| `VFW_CPU=no<ext>,...` | Hide CPU extensions (`mmx`, `sse`, `sse2`, `sse3`, `ssse3`, `sse4.1`, `sse4.2`, `avx`, `avx2`, each with those after it, and `3dnow`) from `IsProcessorFeaturePresent` and, where the CPU and kernel can fault on it, `CPUID` |
 | `VFW_ZERO_MEMORY=0` | Don't zero memory from `malloc`, `operator new` and `HeapAlloc` (zeroed by default) |
 | `VFW_LOW_MEMORY=0` | Don't keep DLL-visible memory below 2 GB |
 | `VFW_ENV_<NAME>=<value>` | Put `NAME=value` in the Windows environment codecs see |

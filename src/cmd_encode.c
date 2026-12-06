@@ -1437,6 +1437,11 @@ int cmd_encode(int argc, char **argv)
 				if (turn_over(&feed, bits, len, &flipped,
 					      &flipped_size))
 					goto done;
+				/* The first frame again: the wait counts from it. */
+				if (realtime) {
+					last_frame = 0;
+					pace(&last_frame, rate, scale);
+				}
 				t = now();
 				data = ic_seq_frame(&cv, 0, flipped, &key, &size);
 				busy += now() - t;

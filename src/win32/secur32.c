@@ -30,62 +30,65 @@ static void *k32(const char *name)
 
 /*
  * GetUserNameEx: *size counts characters; on success it gets the length
- * without the NUL, if the buffer is too small the length with it.
+ * without the NUL, if the buffer is too small the length with it. The
+ * wide form asks the wide APIs, so a name outside the ANSI code page
+ * stays as it is.
  */
+/* ASCII s into dst from character at, as wide or ANSI: where it ends. */
+static DWORD put_ascii(void *dst, DWORD at, const char *s, int wide)
+{
+	for (; *s; s++, at++)
+		if (wide)
+			((WCHAR *)dst)[at] = (WCHAR)*s;
+		else
+			((char *)dst)[at] = *s;
+	return at;
+}
+
 static BOOL user_name_ex(int format, void *buf, ULONG *size, int wide)
 {
-	BOOL (WINAPI *get_user)(LPSTR, LPDWORD) =
-		builtin_export(&builtin_advapi32, "GetUserNameA");
-	BOOL (WINAPI *get_computer)(LPSTR, LPDWORD) = k32("GetComputerNameA");
-	char user[256], computer[64], name[330];
-	DWORD n;
+	BOOL (WINAPI *get_user)(void *, LPDWORD) =
+		builtin_export(&builtin_advapi32, wide ? "GetUserNameW" : "GetUserNameA");
+	BOOL (WINAPI *get_computer)(void *, LPDWORD) =
+		k32(wide ? "GetComputerNameW" : "GetComputerNameA");
+	WCHAR user[256], computer[64], name[330];
+	size_t u = wide ? sizeof(WCHAR) : 1;
+	DWORD n, nu, nc, len;
 
 	if (!size) {
 		win_set_error(ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
-	n = sizeof(user);
-	if (!get_user || !get_user(user, &n))
-		strcpy(user, "user");
-	n = sizeof(computer);
-	if (!get_computer || !get_computer(computer, &n))
-		strcpy(computer, "SEANCE");
-	switch (format) {
-	case NameSamCompatible:
-		snprintf(name, sizeof(name), "%s\\%s", computer, user);
-		break;
-	case NameDisplay:
-		snprintf(name, sizeof(name), "%s", user);
-		break;
-	default:
+	if (format != NameSamCompatible && format != NameDisplay) {
 		/* The rest need a domain or directory service. */
 		win_set_error(ERROR_NONE_MAPPED);
 		return FALSE;
 	}
-
-	/* user and computer are in the ANSI code page already. */
-	DWORD len;
-	if (wide) {
-		WCHAR w[330];
-		int r = cp_to_utf16(CP_ACP, name, (int)strlen(name), w,
-				    (int)(sizeof(w) / sizeof(w[0]) - 1), 0);
-		len = r > 0 ? (DWORD)r : 0;
-		w[len] = 0;
-		if (!buf || *size <= len)
-			goto more;
-		memcpy(buf, w, (len + 1) * sizeof(WCHAR));
-	} else {
-		len = (DWORD)strlen(name);
-		if (!buf || *size <= len)
-			goto more;
-		memcpy(buf, name, len + 1);
+	/* Each as wide or ANSI characters, whichever the form is. */
+	n = sizeof(user) / u;
+	if (get_user && get_user(user, &n) && n)
+		nu = n - 1;		/* GetUserName counts the NUL */
+	else
+		nu = put_ascii(user, 0, "user", wide);
+	n = sizeof(computer) / u;
+	nc = get_computer && get_computer(computer, &n) ? n :
+	     put_ascii(computer, 0, "SEANCE", wide);
+	len = 0;
+	if (format == NameSamCompatible) {
+		memcpy(name, computer, nc * u);
+		len = put_ascii(name, nc, "\\", wide);
 	}
+	memcpy((BYTE *)name + len * u, user, nu * u);
+	len += nu;
+	if (!buf || *size <= len) {
+		*size = len + 1;
+		win_set_error(ERROR_MORE_DATA);
+		return FALSE;
+	}
+	memcpy(buf, name, len * u);
+	memset((BYTE *)buf + len * u, 0, u);
 	*size = len;
 	return TRUE;
-more:
-	*size = len + 1;
-	win_set_error(ERROR_MORE_DATA);
-	return FALSE;
 }
 
 WINFN(BOOLEAN) sec_GetUserNameExA(int format, LPSTR buf, ULONG *size)
@@ -242,6 +245,16 @@ static BOOL profile_dir(void *buf, DWORD *size, int wide)
 		return FALSE;
 	}
 	DWORD len = wide ? get_w(wname, buf, *size) : get_a("USERPROFILE", buf, *size);
+	/* Read twice: another thread may have changed it in between. */
+	if (!len) {
+		win_set_error(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+	if (len >= *size) {
+		*size = len + 1;
+		win_set_error(ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
 	*size = len + 1;
 	return TRUE;
 }

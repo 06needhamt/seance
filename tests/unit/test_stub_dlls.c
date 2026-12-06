@@ -126,6 +126,19 @@ static void test_secur32_wtsapi32_userenv(void)
 	CHECK_EQ(n, need - 1);
 	n = sizeof(name);
 	CHECK(!GetUserNameExA(1, name, &n));	/* NameFullyQualifiedDN: no domain */
+	/* A name outside the ANSI code page stays whole in the wide form. */
+	const char *was = getenv("USER");
+	char *saved = was ? strdup(was) : NULL;
+	setenv("USER", "\xd0\x96", 1);		/* Cyrillic Zhe */
+	n = 300;
+	CHECK(GetUserNameExW(3, wname, &n));	/* NameDisplay */
+	CHECK_EQ(n, 1);
+	CHECK_EQ(wname[0], 0x0416);
+	if (saved)
+		setenv("USER", saved, 1);
+	else
+		unsetenv("USER");
+	free(saved);
 
 	LPWSTR info = (LPWSTR)1;
 	DWORD bytes = 1;

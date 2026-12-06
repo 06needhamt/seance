@@ -674,6 +674,16 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	test ! -e "$work/sweep/logs"
 	test -z "$(find "$work/sweepkeep" -path '*/logs*')"
 	test ! -e "$work/sweep.ini" || ! grep -q "codecs0" "$work/sweep.ini"
+	# Swept again into the same --keep, with a subdirectory beside it: the
+	# copy is made afresh, without what the last one had.
+	mkdir -p "$work/sweep/sub"
+	touch "$work/sweepkeep/codecs0/stale"
+	$emu "$harness" sweep "$work/sweep/testcodec.dll" --size 64x48 \
+		--frames 3 --keep "$work/sweepkeep" --tsv "$work/sweep5.tsv" \
+		>/dev/null
+	test -L "$work/sweepkeep/codecs0/sub"
+	test ! -e "$work/sweepkeep/codecs0/stale"
+	rmdir "$work/sweep/sub"
 	# A decoder that gives nothing (as YUV, mhuffyuv.dll; or as anything)
 	# is tried as BGR24, and is no round trip if that doesn't help either;
 	# one that pads its output is measured on the picture's part of it.

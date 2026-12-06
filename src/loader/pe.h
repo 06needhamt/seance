@@ -82,10 +82,11 @@ struct pe_image {
 	IMAGE_SECTION_HEADER *sections;	/* copy of the section table */
 	unsigned nsections;
 	/*
-	 * A section the file cuts short (see pe_parse): the RVAs its file data
-	 * ends at and its virtual end; both 0 if none is.
+	 * The sections the file cuts short (see pe_parse): for each, the RVA
+	 * its file data ends at and its virtual end.
 	 */
-	DWORD cut_from, cut_to;
+	struct pe_cut { DWORD from, to; } *cuts;
+	unsigned ncuts;
 
 	/* Set by pe_map(); NULL for a parsed-only image. */
 	BYTE *base;

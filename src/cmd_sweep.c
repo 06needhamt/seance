@@ -2055,6 +2055,7 @@ static struct copied_dir *dir_of(struct sweep *s, const char *target)
 		return NULL;
 	}
 	snprintf(dst, sizeof(dst), "%s/codecs%zu", s->work, s->ndirs);
+	remove_tree(dst);	/* an earlier sweep's, kept with --keep */
 	if (copy_dir(real, dst)) {
 		free(d);
 		free(real);

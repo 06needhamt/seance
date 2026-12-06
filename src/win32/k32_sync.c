@@ -298,16 +298,25 @@ static HANDLE create_named(struct kobject *obj, const char *name,
 	return h;
 }
 
-static HANDLE open_named(const char *name, enum kobj_type type)
+/*
+ * The object called name, if it is of type: ERROR_FILE_NOT_FOUND if there
+ * is none, ERROR_INVALID_HANDLE if it is another kind, as Windows has it.
+ */
+static HANDLE open_named_ex(const char *name, enum kobj_type type, int caseless)
 {
-	struct kobject *obj = name ? kobj_find_named(name) : NULL;
+	struct kobject *obj = name ? kobj_find_named_ex(name, caseless) : NULL;
 
 	if (!obj || obj->type != type) {
+		win_set_error(obj ? ERROR_INVALID_HANDLE : ERROR_FILE_NOT_FOUND);
 		kobj_unref(obj);
-		win_set_error(ERROR_FILE_NOT_FOUND);
 		return NULL;
 	}
 	return handle_new(obj);
+}
+
+static HANDLE open_named(const char *name, enum kobj_type type)
+{
+	return open_named_ex(name, type, 0);
 }
 
 static HANDLE event_create(BOOL manual, BOOL initial, const char *name)
@@ -384,6 +393,50 @@ static BOOL event_set(HANDLE h, int state, int pulse)
 BOOL event_signal(HANDLE h, int pulse)
 {
 	return event_set(h, 1, pulse);
+}
+
+int event_change(HANDLE h, int state, int pulse, LONG *prev)
+{
+	struct event *e = (struct event *)handle_ref(h, KOBJ_EVENT);
+
+	if (!e)
+		return 0;
+	wait_lock();
+	if (prev)
+		*prev = e->state;
+	e->state = state;
+	wait_broadcast();
+	if (pulse && e->manual)
+		e->state = 0;
+	wait_unlock();
+	kobj_unref(&e->obj);
+	return 1;
+}
+
+enum event_result event_create_nt(BOOL manual, BOOL initial, const char *name,
+				   int caseless, int open_if, HANDLE *out)
+{
+	*out = NULL;
+	if (name && *name) {
+		struct kobject *existing = kobj_find_named_ex(name, caseless);
+		if (existing) {
+			int same = existing->type == KOBJ_EVENT;
+			if (same && open_if)
+				*out = handle_new(existing);
+			else
+				kobj_unref(existing);
+			return !same ? EVENT_TYPE_MISMATCH :
+			       !open_if ? EVENT_NAME_COLLISION :
+			       *out ? EVENT_OPENED : EVENT_NO_MEMORY;
+		}
+	}
+	*out = event_create(manual, initial, name);
+	return *out ? EVENT_CREATED : EVENT_NO_MEMORY;
+}
+
+HANDLE event_open_nt(const char *name, int caseless)
+{
+	return open_named_ex(name, KOBJ_EVENT, caseless);
 }
 
 WINFN(BOOL) k32_SetEvent(HANDLE h) { return event_set(h, 1, 0); }

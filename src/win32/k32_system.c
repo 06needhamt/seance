@@ -575,6 +575,23 @@ WINFN(void) k32_GetNativeSystemInfo(LPSYSTEM_INFO si)
 	k32_GetSystemInfo(si);
 }
 
+/*
+ * Whether the OS saves the AVX registers: OSXSAVE, and XCR0 with the SSE
+ * and AVX state on. Without it AVX instructions fault however the CPU
+ * reports them.
+ */
+static int os_saves_avx(const unsigned l1[4])
+{
+	unsigned lo, hi;
+
+	if (!((l1[2] >> 27) & 1))
+		return 0;
+	__asm__ volatile(".byte 0x0f, 0x01, 0xd0"	/* xgetbv */
+			 : "=a"(lo), "=d"(hi) : "c"(0));
+	(void)hi;
+	return (lo & 6) == 6;
+}
+
 /* VFW_CPU can hide extensions: see runtime/cpumask.h. */
 WINFN(BOOL) k32_IsProcessorFeaturePresent(DWORD feature)
 {
@@ -605,9 +622,11 @@ WINFN(BOOL) k32_IsProcessorFeaturePresent(DWORD feature)
 	case PF_SSSE3_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 9) & 1;
 	case PF_SSE4_1_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 19) & 1;
 	case PF_SSE4_2_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 20) & 1;
-	/* Windows also asks the OS to save the AVX state; Linux does. */
-	case PF_AVX_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 28) & 1;
-	case PF_AVX2_INSTRUCTIONS_AVAILABLE:	return (l7[1] >> 5) & 1;
+	case PF_AVX_INSTRUCTIONS_AVAILABLE:
+		return ((l1[2] >> 28) & 1) && os_saves_avx(l1);
+	case PF_AVX2_INSTRUCTIONS_AVAILABLE:
+		return ((l7[1] >> 5) & 1) && ((l1[2] >> 28) & 1) &&
+		       os_saves_avx(l1);
 	case PF_3DNOW_INSTRUCTIONS_AVAILABLE:	return ext[3] >> 31;
 	default:
 		return FALSE;

@@ -444,8 +444,11 @@ int crash_install(void)
 			old_sigill = was;
 	}
 
-	/* Sanitizer builds don't take SIGSEGV, so can't trap CPUID. */
-	if (!VFW_SANITIZER_BUILD && cpu_mask_install())
+	/*
+	 * Sanitizer builds don't take SIGSEGV, so can't trap CPUID; VFW_CPU
+	 * is still checked.
+	 */
+	if (VFW_SANITIZER_BUILD ? cpu_mask_check() : cpu_mask_install())
 		return -1;
 
 	if (timeout_secs) {

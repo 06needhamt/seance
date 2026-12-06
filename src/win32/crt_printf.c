@@ -848,16 +848,73 @@ CRTFN(int) crt___stdio_common_vsnwprintf_s(ULONGLONG options, WCHAR *buf,
 			 CRT_PRINTF_LEGACY_MSVCRT_COMPATIBILITY | \
 			 CRT_PRINTF_LEGACY_THREE_DIGIT_EXPONENTS)
 
+/*
+ * Whether a format is one the secure forms take: each conversion known, and
+ * no %n (which they refuse unless _set_printf_count_output allows it).
+ */
+static int secure_format_ok(int wide, const void *fmt)
+{
+	for (size_t i = 0;;) {
+		unsigned c = fmt_at(fmt, wide, i++);
+		if (!c)
+			return 1;
+		if (c != '%')
+			continue;
+		while ((c = fmt_at(fmt, wide, i)) == '-' || c == '+' || c == ' ' ||
+		       c == '#' || c == '0')
+			i++;
+		if (c == '*')
+			c = fmt_at(fmt, wide, ++i);
+		else
+			while (c >= '0' && c <= '9')
+				c = fmt_at(fmt, wide, ++i);
+		if (c == '.') {
+			c = fmt_at(fmt, wide, ++i);
+			if (c == '*')
+				c = fmt_at(fmt, wide, ++i);
+			else
+				while (c >= '0' && c <= '9')
+					c = fmt_at(fmt, wide, ++i);
+		}
+		if (c == 'I' && ((fmt_at(fmt, wide, i + 1) == '6' &&
+				  fmt_at(fmt, wide, i + 2) == '4') ||
+				 (fmt_at(fmt, wide, i + 1) == '3' &&
+				  fmt_at(fmt, wide, i + 2) == '2')))
+			i += 3;
+		else if ((c == 'l' && fmt_at(fmt, wide, i + 1) == 'l') ||
+			 (c == 'h' && fmt_at(fmt, wide, i + 1) == 'h'))
+			i += 2;
+		else if (c && c < 0x80 && strchr("IhlwLztj", (int)c))
+			i++;
+		c = fmt_at(fmt, wide, i++);
+		if (!c || c >= 0x80 || !strchr("%cCdiouxXeEfFgGaApsSZ", (int)c))
+			return 0;
+	}
+}
+
+/* The secure forms: an invalid format is refused, as msvcr80 refuses it. */
+static int msvcr_sprintf_s(int wide, void *buf, size_t n, size_t count,
+			   const void *fmt, win_va_list ap)
+{
+	if (fmt && !secure_format_ok(wide, fmt)) {
+		if (buf && n)
+			memset(buf, 0, wide ? sizeof(WCHAR) : 1);
+		errno = EINVAL;
+		return -1;
+	}
+	return common_sprintf_s(wide, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+}
+
 CRTFN(int) crt_vsprintf_s(char *buf, size_t n, const char *fmt, win_va_list ap)
 {
-	return common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	return msvcr_sprintf_s(0, buf, n, n, fmt, ap);
 }
 
 CRTFN(int) crt_sprintf_s(char *buf, size_t n, const char *fmt, ...)
 {
 	win_va_list ap;
 	win_va_start(ap, fmt);
-	int r = common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	int r = msvcr_sprintf_s(0, buf, n, n, fmt, ap);
 	win_va_end(ap);
 	return r;
 }
@@ -865,28 +922,28 @@ CRTFN(int) crt_sprintf_s(char *buf, size_t n, const char *fmt, ...)
 CRTFN(int) crt__vsnprintf_s(char *buf, size_t n, size_t count, const char *fmt,
 			    win_va_list ap)
 {
-	return common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	return msvcr_sprintf_s(0, buf, n, count, fmt, ap);
 }
 
 CRTFN(int) crt__snprintf_s(char *buf, size_t n, size_t count, const char *fmt, ...)
 {
 	win_va_list ap;
 	win_va_start(ap, fmt);
-	int r = common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	int r = msvcr_sprintf_s(0, buf, n, count, fmt, ap);
 	win_va_end(ap);
 	return r;
 }
 
 CRTFN(int) crt_vswprintf_s(WCHAR *buf, size_t n, const WCHAR *fmt, win_va_list ap)
 {
-	return common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	return msvcr_sprintf_s(1, buf, n, n, fmt, ap);
 }
 
 CRTFN(int) crt_swprintf_s(WCHAR *buf, size_t n, const WCHAR *fmt, ...)
 {
 	win_va_list ap;
 	win_va_start(ap, fmt);
-	int r = common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	int r = msvcr_sprintf_s(1, buf, n, n, fmt, ap);
 	win_va_end(ap);
 	return r;
 }
@@ -894,7 +951,7 @@ CRTFN(int) crt_swprintf_s(WCHAR *buf, size_t n, const WCHAR *fmt, ...)
 CRTFN(int) crt__vsnwprintf_s(WCHAR *buf, size_t n, size_t count,
 			     const WCHAR *fmt, win_va_list ap)
 {
-	return common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	return msvcr_sprintf_s(1, buf, n, count, fmt, ap);
 }
 
 CRTFN(int) crt__snwprintf_s(WCHAR *buf, size_t n, size_t count,
@@ -902,7 +959,7 @@ CRTFN(int) crt__snwprintf_s(WCHAR *buf, size_t n, size_t count,
 {
 	win_va_list ap;
 	win_va_start(ap, fmt);
-	int r = common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	int r = msvcr_sprintf_s(1, buf, n, count, fmt, ap);
 	win_va_end(ap);
 	return r;
 }

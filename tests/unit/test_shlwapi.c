@@ -276,6 +276,7 @@ static void test_isos(void)
 	CHECK(IsOS != NULL);
 	if (!IsOS)
 		return;
+	CHECK(!IsOS(0));		/* OS_WINDOWS: 95, 98, Me */
 	CHECK(IsOS(1));			/* OS_NT */
 	CHECK(IsOS(7));			/* OS_WIN2000ORGREATER */
 	CHECK(!IsOS(0x1d));		/* OS_ANYSERVER */

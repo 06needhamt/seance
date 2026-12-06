@@ -421,6 +421,17 @@ static DWORD rng(void)
 
 static int cut_tested;
 
+/* Where the section table starts in a PE file. */
+static size_t section_table(const BYTE *file)
+{
+	DWORD nt;
+	WORD opt;
+
+	memcpy(&nt, file + 0x3c, sizeof(nt));
+	memcpy(&opt, file + nt + 4 + 16, sizeof(opt));	/* SizeOfOptionalHeader */
+	return nt + 4 + sizeof(IMAGE_FILE_HEADER) + opt;
+}
+
 static void test_truncation_and_corruption(const char *path)
 {
 	void *orig;
@@ -494,6 +505,38 @@ static void test_truncation_and_corruption(const char *path)
 			CHECK(!img->relocated);
 		pe_free(img);
 		cut_tested++;
+
+		/*
+		 * Two sections cut short, the relocations' first in the
+		 * table: the second's missing part doesn't hide the first's.
+		 * The other one is made to start where the relocations do.
+		 */
+		BYTE *two = malloc(cut);
+		full = pe_parse(orig, len);
+		size_t sec_off = full ? section_table(orig) : 0;
+		unsigned nrel = 0;
+		for (unsigned i = 0; full && i < full->nsections; i++)
+			if (full->sections[i].PointerToRawData + 1 == need)
+				nrel = i;
+		if (two && full && sec_off && nrel > 0) {
+			IMAGE_SECTION_HEADER a, r;
+			memcpy(two, orig, cut);
+			memcpy(&a, two + sec_off, sizeof(a));
+			memcpy(&r, two + sec_off + nrel * sizeof(r), sizeof(r));
+			a.PointerToRawData = r.PointerToRawData;
+			a.SizeOfRawData = r.SizeOfRawData;
+			if (a.Misc.VirtualSize < 64)
+				a.Misc.VirtualSize = 64;
+			memcpy(two + sec_off, &r, sizeof(r));
+			memcpy(two + sec_off + nrel * sizeof(a), &a, sizeof(a));
+			img = pe_parse(two, cut);
+			CHECK(img != NULL);
+			CHECK(img && img->ncuts == 2);
+			CHECK(img && pe_map(img, PE_MAP_FORCE_RELOC) != 0);
+			pe_free(img);
+		}
+		pe_free(full);
+		free(two);
 	}
 
 	/* Random corruption; whatever still parses must walk safely. */

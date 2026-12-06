@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -391,6 +392,44 @@ static void test_unpacker_fixture(void)
 }
 
 /*
+ * Code in allocated memory probing for a missing function, outside any
+ * DllMain, gets NULL: only an unpacker run by DllMain is given a trap.
+ */
+static void test_allocated_probe(void)
+{
+	struct module *k32 = mod_find("kernel32.dll");
+	void *gpa = k32 ? mod_get_proc(k32, "GetProcAddress") : NULL;
+	static const char name[] = "SeanceNoSuchFunction";
+	unsigned char *code = mmap(NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
+				   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	CHECK(gpa != NULL && code != MAP_FAILED);
+	if (!gpa || code == MAP_FAILED)
+		return;
+	unsigned char *p = code;
+	uintptr_t h = (uintptr_t)k32->base, n = (uintptr_t)name,
+		  f = (uintptr_t)gpa;
+#ifdef __x86_64__
+	/* sub rsp,40; mov rcx,h; mov rdx,n; mov rax,f; call rax; add rsp,40; ret */
+	*p++ = 0x48; *p++ = 0x83; *p++ = 0xec; *p++ = 40;
+	*p++ = 0x48; *p++ = 0xb9; memcpy(p, &h, 8); p += 8;
+	*p++ = 0x48; *p++ = 0xba; memcpy(p, &n, 8); p += 8;
+	*p++ = 0x48; *p++ = 0xb8; memcpy(p, &f, 8); p += 8;
+	*p++ = 0xff; *p++ = 0xd0;
+	*p++ = 0x48; *p++ = 0x83; *p++ = 0xc4; *p++ = 40;
+#else
+	/* push n; push h; mov eax,f; call eax (stdcall pops both) */
+	*p++ = 0x68; memcpy(p, &n, 4); p += 4;
+	*p++ = 0x68; memcpy(p, &h, 4); p += 4;
+	*p++ = 0xb8; memcpy(p, &f, 4); p += 4;
+	*p++ = 0xff; *p++ = 0xd0;
+#endif
+	*p++ = 0xc3;
+	void *(*probe)(void) = (void *(*)(void))(uintptr_t)code;
+	CHECK(probe() == NULL);
+	munmap(code, 4096);
+}
+
+/*
  * A packer's DllMain finds kernel32 from its return address and resolves
  * functions by walking kernel32's exports; a cdecl routine runs as a thread.
  */
@@ -573,6 +612,7 @@ int main(void)
 	test_wrong_arch_skipped();
 	test_packer_fixture();
 	test_unpacker_fixture();
+	test_allocated_probe();
 	test_privileged_instr();
 	return test_summary("test_runtime");
 }

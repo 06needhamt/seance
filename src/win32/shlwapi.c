@@ -658,7 +658,7 @@ WINFN(BOOL) sl_IsOS(DWORD feature)
 	unsigned v = peb->OSMajorVersion * 100 + peb->OSMinorVersion;
 
 	switch (feature) {
-	case 0x00:			/* OS_WIN32SORGREATER */
+	/* 0x00, OS_WINDOWS, is Windows 95, 98 and Me: FALSE, below. */
 	case 0x01:			/* OS_NT */
 	case 0x03:			/* OS_NT4ORGREATER */
 		return TRUE;

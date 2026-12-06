@@ -138,18 +138,22 @@ void cpu_cpuid(unsigned leaf, unsigned subleaf, unsigned r[4])
 	mask(leaf, subleaf, r);
 }
 
+int cpu_mask_check(void)
+{
+	if (cpu_masked() >= 0)
+		return 0;
+	fprintf(stderr, "seance: VFW_CPU wants a list like "
+		"\"nosse2,no3dnow\" (each of mmx sse sse2 sse3 ssse3 "
+		"sse4.1 sse4.2 avx avx2 3dnow with \"no\" before it), "
+		"not '%s'\n", getenv("VFW_CPU"));
+	return -1;
+}
+
 int cpu_mask_install(void)
 {
-	int m = cpu_masked();
-
-	if (m < 0) {
-		fprintf(stderr, "seance: VFW_CPU wants a list like "
-			"\"nosse2,no3dnow\" (each of mmx sse sse2 sse3 ssse3 "
-			"sse4.1 sse4.2 avx avx2 3dnow with \"no\" before it), "
-			"not '%s'\n", getenv("VFW_CPU"));
+	if (cpu_mask_check())
 		return -1;
-	}
-	if (!m || faulting)
+	if (!cpu_masked() || faulting)
 		return 0;
 	if (syscall(SYS_arch_prctl, ARCH_SET_CPUID, 0)) {
 		fprintf(stderr, "seance: warning: this CPU or kernel can't trap "

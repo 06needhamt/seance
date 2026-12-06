@@ -17,4 +17,4 @@ December 2026 codec archive, at commit `ae7b439` (before the fixes in
 FFmpeg support is taken from the n9.1 sources: `riff.c`, `isom_tags.c` and
 `rm.c` for tags, `allcodecs.c` for decoders. "Partial" means FFmpeg decodes
 some of the codec's formats. FourCCs marked as inferred come from the product
-name because the DLL never loaded.
+name or file name, not from the DLL itself (it didn't load, or didn't say).

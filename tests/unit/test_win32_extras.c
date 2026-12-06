@@ -536,13 +536,45 @@ static void test_nt_events(void)
 	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_TIMEOUT);
 	CHECK_EQ(NtSetEvent(e, &prev), 0);
 	CHECK_EQ(prev, 0);
+	CHECK_EQ(NtSetEvent(e, &prev), 0);
+	CHECK_EQ(prev, 1);			/* it was set already */
 	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);
 	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);	/* manual reset */
 	CHECK_EQ(NtResetEvent(e, NULL), 0);
 	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_TIMEOUT);
-	/* The same name again: the same event, and it says so. */
+	/*
+	 * The same name again: with OBJ_OPENIF, the same event, and it says
+	 * so; without, a collision.
+	 */
+	HANDLE clash = (HANDLE)1;
+	CHECK_EQ(NtCreateEvent(&clash, 0x1f0003, &oa, 0, 0), (LONG)0xC0000035);
+	CHECK(clash == NULL);
+	oa.Attributes = 0x80;			/* OBJ_OPENIF */
 	CHECK_EQ(NtCreateEvent(&e2, 0x1f0003, &oa, 0, 0), 0x40000000);
+	oa.Attributes = 0;
 	CHECK_EQ(NtOpenEvent(&e3, 0x1f0003, &oa), 0);
+	/* By another case only with OBJ_CASE_INSENSITIVE. */
+	path[18] = 'C'; path[19] = 'Y'; path[20] = 'G';
+	HANDLE upper = NULL;
+	CHECK_EQ(NtOpenEvent(&upper, 0x1f0003, &oa), (LONG)0xC0000034);
+	oa.Attributes = 0x40;			/* OBJ_CASE_INSENSITIVE */
+	CHECK_EQ(NtOpenEvent(&upper, 0x1f0003, &oa), 0);
+	CHECK(upper != NULL);
+	CloseHandle(upper);
+	oa.Attributes = 0;
+	path[18] = 'c'; path[19] = 'y'; path[20] = 'g';
+	/* A name that is a mutex's: the wrong type, opened or created. */
+	FN(k, HANDLE, CreateMutexW, void *, BOOL, const WCHAR *);
+	static const WCHAR mname[] = { 'n', 't', 'm', 't', 'x', 0 };
+	WCHAR mpath[] = { '\\', 'n', 't', 'm', 't', 'x', 0 };
+	TEST_UNICODE_STRING mus = { sizeof(mpath) - 2, sizeof(mpath), mpath };
+	TEST_OBJECT_ATTRIBUTES moa = { sizeof(moa), NULL, &mus, 0, NULL, NULL };
+	HANDLE mtx = CreateMutexW(NULL, FALSE, mname), wrong = NULL;
+	CHECK(mtx != NULL);
+	CHECK_EQ(NtOpenEvent(&wrong, 0x1f0003, &moa), (LONG)0xC0000024);
+	CHECK_EQ(NtCreateEvent(&wrong, 0x1f0003, &moa, 0, 0), (LONG)0xC0000024);
+	CHECK(wrong == NULL);
+	CloseHandle(mtx);
 	CHECK_EQ(NtSetEvent(e3, NULL), 0);
 	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);
 	path[18] = 'x';

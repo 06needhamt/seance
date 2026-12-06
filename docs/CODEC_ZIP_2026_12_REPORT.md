@@ -18,7 +18,7 @@ fixes were committed.
 
 - `seance info` on every file: whether it parses, plus its version strings,
   imports, exports and unimplemented imports.
-- `seance sweep <dir> --samples <gen_samples dir> --tsv --keep --timeout 30`
+- `seance sweep <dir> --samples <gen_samples dir> --tsv sweep.tsv --keep keep --timeout 30`
   with a clean `HOME`/`VFW_ROOT`, as in November. The samples are the 68 streams
   from `tests/gen_samples.sh` (system FFmpeg 6.1).
 - Each failure was triaged from the sweep's note. New failures were rerun with
@@ -65,9 +65,10 @@ Why the 125 failing or crashing codecs fail:
 | **sweep/probe gap (S6, S7)** | 10 |
 | Open investigation (S8, S9, others) | 6 |
 | 16-bit (Windows 3.x NE or thunked) | 7 |
-| Codec's own behaviour or crash (real-time-only H.261/H.263, Broadway hardware, NULL objects) | 11 |
+| Codec's own behaviour or crash (real-time-only H.261/H.263, Broadway hardware, NULL objects) | 12 |
 | Xiph encoders whose output is Ogg-only | 4 |
 | Needs vendor setup (Avid resolution key, ffdshow, Matrox DigiVCap) | 3 |
+| Other (`mpegdecoder.dll`: its `DllRegisterServer` fails with REGDB_E_CLASSNOTREG) | 1 |
 
 113 codecs that work in seance handle formats that **FFmpeg 9.1 cannot
 decode**, for example ADV1, AMV2, ASLC, FRWD/FRWT, LSVX, MVLZ, MWV1, NUB1,
@@ -208,7 +209,7 @@ rest.
 - If a data directory that is needed (imports, or relocations when the image
   is relocated) runs past the clamped data, stop reading at the end. Zeroed
   relocation blocks end the walk on their own.
-- *Verified:* both load. Test: `tests/unit/test_pe.c` with an image truncated
+- *Verified:* both load. Test: `tests/unit/test_pe_parse.c` with an image truncated
   inside its last section.
 
 **Done** (`7acb1d5`): `binkw32.dll` and `Rvc32.dll` load.
