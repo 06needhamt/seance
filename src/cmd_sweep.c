@@ -1986,19 +1986,40 @@ static int copy_dir(const char *src, const char *dst)
 	return status;
 }
 
+/*
+ * Removes path: a directory with all in it, anything else (a link to a
+ * subdirectory of the original included) by unlinking it. Links aren't
+ * followed.
+ */
+static void remove_tree(const char *path)
+{
+	struct stat st;
+
+	if (lstat(path, &st))
+		return;
+	if (!S_ISDIR(st.st_mode)) {
+		unlink(path);
+		return;
+	}
+	struct dirent **names;
+	int k = scandir(path, &names, NULL, NULL);
+	for (int i = 0; i < k; i++) {
+		const char *n = names[i]->d_name;
+		char p[PATH_MAX];
+		if (strcmp(n, ".") && strcmp(n, "..") &&
+		    snprintf(p, sizeof(p), "%s/%s", path, n) < (int)sizeof(p))
+			remove_tree(p);
+		free(names[i]);
+	}
+	if (k >= 0)
+		free(names);
+	rmdir(path);
+}
+
 /* Removes a copy (its links to subdirectories, not what they point to). */
 static void remove_copy(const char *dir)
 {
-	struct dir_listing l;
-
-	list_dir(dir, &l);
-	for (size_t i = 0; i < l.n; i++) {
-		char p[PATH_MAX];
-		snprintf(p, sizeof(p), "%s/%s", dir, l.e[i].name);
-		unlink(p);
-	}
-	list_free(&l);
-	rmdir(dir);
+	remove_tree(dir);
 }
 
 /* The copy a target runs from, made on first use. */
@@ -2094,7 +2115,7 @@ static void dir_check(const struct copied_dir *d, struct dir_listing *before,
 			i++;
 		} else if (c > 0) {		/* new */
 			add_name(wrote, sizeof(wrote), name);
-			unlink(to);
+			remove_tree(to);
 			j++;
 		} else {
 			const struct dir_entry *x = &before->e[i], *y = &after.e[j];
@@ -2276,7 +2297,12 @@ int cmd_sweep(int argc, char **argv)
 		remove_work(&s);
 		return 2;
 	}
-	/* Each codec from the copy of its directory. */
+	/*
+	 * Each codec from the copy of its directory. A FOURCC found in a copy
+	 * isn't remembered in vfw.ini: the copy is gone once the sweep ends.
+	 */
+	if (!in_place)
+		setenv("VFW_REMEMBER", "0", 1);
 	for (size_t i = 0; i < ntargets && !in_place; i++) {
 		char path[PATH_MAX];
 		if (!(where[i] = dir_of(&s, targets[i]))) {

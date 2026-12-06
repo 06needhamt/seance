@@ -97,7 +97,8 @@
  *                         as a licence-locked compressor does, and still
  *                         decompresses (tsccvid.dll)
  *   TESTCODEC_WRITE_FILE  DRV_LOAD writes testcodec.ini beside the DLL
- *                         (capavi32.dll writes capdisk.ini)
+ *                         (capavi32.dll writes capdisk.ini); =2 into a
+ *                         new directory, logs, beside it
  * TESTCODEC_ALIGN16=2 takes any height when asked, but begins only with
  * a multiple of 16 (vp31vfw.dll, vp4vfw.dll); TESTCODEC_ALIGN16=3 takes
  * only 320x240, as ones that take a few fixed sizes (ADV601.dll at 640x480,
@@ -790,15 +791,20 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 		locked = GetEnvironmentVariableA("TESTCODEC_LOCKED", v,
 						 sizeof(v)) == 1 && v[0] == '1';
 		if (GetEnvironmentVariableA("TESTCODEC_WRITE_FILE", v, sizeof(v)) == 1 &&
-		    v[0] == '1') {
+		    (v[0] == '1' || v[0] == '2')) {
 			char path[MAX_PATH];
 			DWORD n = GetModuleFileNameA(self, path, sizeof(path));
 			while (n && path[n - 1] != '\\' && path[n - 1] != '/')
 				n--;
-			if (n && n + 14 < sizeof(path)) {
+			if (n && n + 19 < sizeof(path)) {
 				static const char ini[] = "[testcodec]\r\n";
 				DWORD put;
-				lstrcpyA(path + n, "testcodec.ini");
+				if (v[0] == '2') {
+					lstrcpyA(path + n, "logs");
+					CreateDirectoryA(path, NULL);
+					lstrcpyA(path + n, "logs\\testcodec.ini");
+				} else
+					lstrcpyA(path + n, "testcodec.ini");
 				HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL,
 						       CREATE_ALWAYS, 0, NULL);
 				if (h != INVALID_HANDLE_VALUE) {

@@ -663,6 +663,17 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 		--tsv "$work/sweep5.tsv" >/dev/null
 	grep -q "it wrote testcodec.ini" "$work/sweep5.tsv"
 	test ! -e "$work/sweep/testcodec.ini"
+	# A directory it makes there goes too, with what is in it; and a
+	# FOURCC found in the copy isn't remembered.
+	rm -rf "$work/sweepkeep"
+	VFW_INI="$work/sweep.ini" VFW_ENV_TESTCODEC_WRITE_FILE=2 \
+		VFW_ENV_TESTCODEC_NAMED_ONLY=4 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--keep "$work/sweepkeep" --tsv "$work/sweep5.tsv" >/dev/null
+	grep -q "it wrote logs" "$work/sweep5.tsv"
+	test ! -e "$work/sweep/logs"
+	test -z "$(find "$work/sweepkeep" -path '*/logs*')"
+	test ! -e "$work/sweep.ini" || ! grep -q "codecs0" "$work/sweep.ini"
 	# A decoder that gives nothing (as YUV, mhuffyuv.dll; or as anything)
 	# is tried as BGR24, and is no round trip if that doesn't help either;
 	# one that pads its output is measured on the picture's part of it.

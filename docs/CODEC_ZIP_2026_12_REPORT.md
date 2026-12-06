@@ -19,7 +19,7 @@ fixes were committed.
 - `seance info` on every file: whether it parses, plus its version strings,
   imports, exports and unimplemented imports.
 - `seance sweep <dir> --samples <gen_samples dir> --tsv --keep --timeout 30`
-  with a clean `HOME`/`VFW_ROOT`, as in November. The samples are the 67 streams
+  with a clean `HOME`/`VFW_ROOT`, as in November. The samples are the 68 streams
   from `tests/gen_samples.sh` (system FFmpeg 6.1).
 - Each failure was triaged from the sweep's note. New failures were rerun with
   `VFW_TRACE=1`, and under gdb for crashes in seance's own code. Failures
@@ -293,8 +293,11 @@ compress or decompress query succeeded, and let the sweep go on to encode.
 
 **Done** (`70184c7`). `VFW_CPU=nosse2` (also `nommx`, `nosse`, …, `no3dnow`)
 hides extensions from `IsProcessorFeaturePresent` **and** from the `CPUID`
-instruction, through the kernel's CPUID faulting. VP3 asks `CPUID`
-directly. With SSE2 hidden its own decoder gives every frame at 31.4–31.7
+instruction, through the kernel's CPUID faulting. Where the CPU or kernel
+can't fault on `CPUID` (before Ivy Bridge or Zen 2, Linux before 4.12, or
+under a hypervisor that doesn't pass it on), seance warns that it masks
+`IsProcessorFeaturePresent` only, and a codec asking `CPUID` itself still
+sees every extension. VP3 asks `CPUID` directly. With SSE2 hidden its own decoder gives every frame at 31.4–31.7
 dB against FFmpeg's decode, where inter frames were 15–17 dB, so the
 corruption is in the codec's SSE2 path (`nosse3` doesn't help). The YV12
 abort is the codec's own: it writes only luma and one chroma row, the same
@@ -422,7 +425,8 @@ there. `capavi32` is noted as writing `capdisk.ini`.
 ```sh
 cmake --preset default && cmake --build --preset default
 tests/gen_samples.sh /tmp/samples
-HOME=/tmp/sweephome VFW_ROOT=/tmp/sweephome/.seance \
+home=$(mktemp -d)   # a fresh one each run: no vfw.ini or registry left over
+HOME=$home VFW_ROOT=$home/.seance \
   build/seance sweep /path/to/codecs --samples /tmp/samples \
   --tsv sweep.tsv --markdown sweep.md --keep keep --timeout 30
 ```

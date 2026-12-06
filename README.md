@@ -992,8 +992,9 @@ the files made.
 The codecs run from a copy of their directories (subdirectories are
 linked, not copied), as some write files beside themselves or even delete
 them. A codec's note says what it wrote, changed or deleted there, and
-the copy is put back as it was before the next codec runs. `--in-place`
-runs them where they are instead.
+the copy is put back as it was before the next codec runs, and a FOURCC
+found in a copy isn't remembered in `vfw.ini`. `--in-place` runs them where
+they are instead.
 
 ```sh
 tests/audio_codecs.sh build/seance LAVAudio.ax /tmp/work
