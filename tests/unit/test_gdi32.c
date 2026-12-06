@@ -103,6 +103,22 @@ static void test_objects(void)
 	CHECK(lfw.lfFaceName[0] == 'A' && lfw.lfFaceName[5] == 0);
 	CHECK_EQ(GetObjectA(f, 0, NULL), sizeof(LOGFONTA));
 	DeleteObject(f);
+
+	/* A Windows 3.x metafile is kept as its bits. */
+	FN(HGDIOBJ, SetMetaFileBitsEx, UINT, const BYTE *);
+	FN(UINT, GetMetaFileBitsEx, HGDIOBJ, UINT, BYTE *);
+	FN(BOOL, DeleteMetaFile, HGDIOBJ);
+	BYTE bits[18] = { 1, 0, 9, 0, 0, 3 }, back[18];
+	HGDIOBJ mf = SetMetaFileBitsEx(sizeof(bits), bits);
+	CHECK(mf != NULL);
+	CHECK_EQ(GetObjectType(mf), OBJ_METAFILE);
+	CHECK_EQ(GetMetaFileBitsEx(mf, 0, NULL), sizeof(bits));
+	CHECK_EQ(GetMetaFileBitsEx(mf, 4, back), 0);
+	CHECK_EQ(GetMetaFileBitsEx(mf, sizeof(back), back), sizeof(bits));
+	CHECK(!memcmp(back, bits, sizeof(bits)));
+	CHECK(SetMetaFileBitsEx(0, bits) == NULL);
+	CHECK(DeleteMetaFile(mf));
+	CHECK(!DeleteMetaFile(mf));
 }
 
 static void test_dc_state(void)

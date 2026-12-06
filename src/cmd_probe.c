@@ -474,14 +474,15 @@ static void print_outputs(HIC hic, const BITMAPINFOHEADER *in)
 }
 
 /* Decompression of `in`: the query, the codec's suggestion, the outputs. */
-static void probe_decompress(HIC hic, const BITMAPINFOHEADER *in)
+/* Returns whether the codec takes in. */
+static int probe_decompress(HIC hic, const BITMAPINFOHEADER *in)
 {
 	char buf[160], err[24];
 	LRESULT r = ic_send(hic, ICM_DECOMPRESS_QUERY, (DWORD_PTR)in, 0);
 
 	printf("    decompress query: %s\n", icerr_name(r, err));
 	if (r != ICERR_OK)
-		return;
+		return 0;
 	BITMAPINFOHEADER *out = ic_decompress_get_format(hic, in, &r);
 	if (out)
 		printf("    suggested output: %s\n", cli_format_desc(out, buf, sizeof(buf)));
@@ -495,14 +496,16 @@ static void probe_decompress(HIC hic, const BITMAPINFOHEADER *in)
 	else
 		printf("    negotiated output: none (%s)\n", icerr_name(r, err));
 	free(out);
+	return 1;
 }
 
 /*
  * Compression of each standard input format at w x h, by hic opened to
  * compress; dhic, as probe opened it, is asked to decompress the result
- * (pvwv220.dll answers only what it was opened for).
+ * (pvwv220.dll answers only what it was opened for). Returns whether any
+ * input was accepted.
  */
-static void probe_compress(HIC hic, HIC dhic, LONG w, LONG h)
+static int probe_compress(HIC hic, HIC dhic, LONG w, LONG h)
 {
 	struct vfw_format f;
 	const char *name;
@@ -546,6 +549,7 @@ static void probe_compress(HIC hic, HIC dhic, LONG w, LONG h)
 		       "decompresses)\n");
 	else if (!any)
 		printf("  no standard input format accepted\n");
+	return any;
 }
 
 /* What the codec does opened under handler: one candidate's lines. */
@@ -805,6 +809,7 @@ int cmd_probe(int argc, char **argv)
 	HIC hic = codec.hic;
 	ICINFO info = codec.info;
 	LRESULT got = codec.have_info;
+	int works = 0;	/* a compress or decompress query succeeded */
 	FOURCC handler = codec.handler;
 
 	char a[FOURCC_STR_SIZE], b[FOURCC_STR_SIZE], s[512];
@@ -827,7 +832,6 @@ int cmd_probe(int argc, char **argv)
 
 	LRESULT state = ic_send(hic, ICM_GETSTATE, 0, 0);
 	DWORD quality = 0, keyrate = 0;
-	char err[24];
 	printf("  state: %ld bytes\n", state > 0 ? (long)state : 0L);
 	if (ic_send(hic, ICM_GETDEFAULTQUALITY, (DWORD_PTR)&quality, 0) == ICERR_OK)
 		printf("  default quality: %lu\n", (unsigned long)quality);
@@ -847,7 +851,7 @@ int cmd_probe(int argc, char **argv)
 	if (in) {
 		printf("\nDecompression of %s:\n", avi_path);
 		printf("  input: %s\n", cli_format_desc(in, s, sizeof(s)));
-		probe_decompress(hic, in);
+		works |= probe_decompress(hic, in);
 	} else if (handler) {
 		/* The codec's own FOURCC as input, without a sample. */
 		if (got && info.fccHandler)
@@ -863,7 +867,7 @@ int cmd_probe(int argc, char **argv)
 		printf("\nDecompression of '%s' at %ldx%ld (no sample file; the "
 		       "codec may want more):\n", fourcc_str(handler, a), (long)w,
 		       (long)h);
-		probe_decompress(hic, &guess);
+		works |= probe_decompress(hic, &guess);
 	}
 	/* Compression as encode does it: in an instance opened to compress. */
 	HIC chic = cli_reopen_codec(&codec, ICMODE_COMPRESS);
@@ -872,17 +876,22 @@ int cmd_probe(int argc, char **argv)
 		       "(ICMODE_COMPRESS refused): it only decompresses\n");
 	} else {
 		if (!in || have_size)
-			probe_compress(chic, hic, w, h);
+			works |= probe_compress(chic, hic, w, h);
 		else
-			probe_compress(chic, hic, in->biWidth,
-				       in->biHeight < 0 ? -in->biHeight : in->biHeight);
+			works |= probe_compress(chic, hic, in->biWidth,
+						in->biHeight < 0 ? -in->biHeight :
+						in->biHeight);
 		ic_close(chic);
 	}
 
 	ic_close(hic);
 	avi_close(avi);
+	/*
+	 * A codec that says nothing about itself but compresses or
+	 * decompresses (SCCodec.dll) still works: only a warning.
+	 */
 	if (!got)
-		fprintf(stderr, "seance: the codec did not answer ICM_GETINFO (%s)\n",
-			icerr_name(got, err));
-	return got ? 0 : 1;
+		fprintf(stderr, "seance: %s: the codec answered ICM_GETINFO with "
+			"nothing\n", works ? "warning" : "error");
+	return got || works ? 0 : 1;
 }

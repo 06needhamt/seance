@@ -10,6 +10,11 @@
  * that size. The results go to the terminal, and to a Markdown table and
  * a TSV file when asked; a TSV from an earlier sweep can be compared
  * against, to find codecs that got worse between builds.
+ *
+ * The codecs run from a copy of their directories (--in-place: from where
+ * they are): some write files beside themselves, or delete them, as
+ * Windows would let them. What each one wrote, changed or deleted there is
+ * noted, and the copy put back as it was for the next.
  */
 #include <dirent.h>
 #include <ctype.h>
@@ -89,6 +94,23 @@ struct sample {
 	int pooled;		/* made in this sweep (removed after) */
 };
 
+/* A codec directory and the copy the codecs run from. */
+struct copied_dir {
+	char *src, *dst;
+};
+
+/* A directory's entries, sorted by name, to see what a codec did there. */
+struct dir_entry {
+	char *name;
+	off_t size;
+	struct timespec mtime;
+};
+
+struct dir_listing {
+	struct dir_entry *e;
+	size_t n;
+};
+
 struct sweep {
 	const char *self;
 	char *emu[8];
@@ -104,6 +126,8 @@ struct sweep {
 	struct sample *samples;	/* --samples, then the sweep's own */
 	size_t nsamples, samples_cap;
 	size_t npooled;
+	struct copied_dir **dirs;	/* the codec directories, copied */
+	size_t ndirs;
 };
 
 static int usage(void)
@@ -129,6 +153,8 @@ static int usage(void)
 		"                       by tests/gen_samples.sh) and compare\n"
 		"                       what they make with ffmpeg's decode\n"
 		"  --keep <dir>         keep the files made, in dir\n"
+		"  --in-place           run the codecs where they are, not\n"
+		"                       from a copy of their directories\n"
 		"\n"
 		"A decoder is also given what the sweep's own encoders made, by\n"
 		"FOURCC or format tag.\n");
@@ -1090,6 +1116,13 @@ static int refused_input(const char *msg)
 	       strstr(msg, "standard input format");
 }
 
+/* Whether the compressor took the format and then refused to start. */
+static int locked_compressor(const char *msg)
+{
+	return strstr(msg, "ICM_COMPRESS_BEGIN") &&
+	       (strstr(msg, "ICERR_ERROR") || strstr(msg, "ICERR_INTERNAL"));
+}
+
 /* Decodes avi with dll ("auto": any codec here) to y4m, as format if given. */
 static int decode_to(struct sweep *s, const char *dll, const char *avi,
 		     const char *y4m, const char *format, const char *out,
@@ -1175,9 +1208,16 @@ static void sweep_video(struct sweep *s, size_t idx, const char *dll,
 				 "352x288 to 1920x1080)", first);
 	}
 	if (rc) {
-		/* AJPG.DLL: compresses to nothing, decompresses its FOURCC. */
+		/*
+		 * A decoder of its own FOURCC whose compressor gives nothing
+		 * (AJPG.DLL), takes nothing (zmbv.dll, vmnc.dll) or is
+		 * licence-locked at ICM_COMPRESS_BEGIN (tsccvid.dll): the
+		 * decoder is still worth checking against a sample.
+		 */
 		if (strstr(msg, "only decompresses") ||
-		    (r->decodes_own && strstr(msg, "gives no output format"))) {
+		    (r->decodes_own && rc < 124 &&
+		     (strstr(msg, "gives no output format") ||
+		      refused_input(msg) || locked_compressor(msg)))) {
 			r->status = ST_DECODER;
 			snprintf(r->note, sizeof(r->note), "decodes only (encode: "
 				 "%s)", msg);
@@ -1812,6 +1852,298 @@ static int add_target(struct sweep *s, const char *path, char ***list,
 	return 0;
 }
 
+/* Codec directories, copied */
+
+static int entry_cmp(const void *a, const void *b)
+{
+	return strcmp(((const struct dir_entry *)a)->name,
+		      ((const struct dir_entry *)b)->name);
+}
+
+static void list_free(struct dir_listing *l)
+{
+	for (size_t i = 0; i < l->n; i++)
+		free(l->e[i].name);
+	free(l->e);
+	l->e = NULL;
+	l->n = 0;
+}
+
+static void list_dir(const char *dir, struct dir_listing *l)
+{
+	DIR *d = opendir(dir);
+	struct dirent *de;
+	size_t cap = 0;
+
+	l->e = NULL;
+	l->n = 0;
+	while (d && (de = readdir(d))) {
+		char p[PATH_MAX];
+		struct stat st;
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+			continue;
+		snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
+		if (lstat(p, &st))
+			continue;
+		if (l->n == cap) {
+			cap = cap ? cap * 2 : 256;
+			struct dir_entry *e = realloc(l->e, cap * sizeof(*e));
+			if (!e)
+				break;
+			l->e = e;
+		}
+		l->e[l->n].name = strdup(de->d_name);
+		l->e[l->n].size = st.st_size;
+		l->e[l->n].mtime = st.st_mtim;
+		if (l->e[l->n].name)
+			l->n++;
+	}
+	if (d)
+		closedir(d);
+	if (l->n)
+		qsort(l->e, l->n, sizeof(*l->e), entry_cmp);
+}
+
+static int copy_file(const char *from, const char *to)
+{
+	struct stat st;
+	char buf[65536];
+	ssize_t n = 0;
+	int in = open(from, O_RDONLY), out = -1;
+
+	if (in < 0 || fstat(in, &st))
+		goto fail;
+	out = open(to, O_WRONLY | O_CREAT | O_TRUNC, st.st_mode & 0777);
+	if (out < 0)
+		goto fail;
+	while ((n = read(in, buf, sizeof(buf))) > 0)
+		for (ssize_t done = 0; done < n;) {
+			ssize_t w = write(out, buf + done, (size_t)(n - done));
+			if (w <= 0)
+				goto fail;
+			done += w;
+		}
+	if (n < 0 || close(out))
+		goto fail_closed;
+	close(in);
+	return 0;
+fail:
+	if (out >= 0)
+		close(out);
+fail_closed:
+	if (in >= 0)
+		close(in);
+	return -1;
+}
+
+/*
+ * src's files into dst; its subdirectories are linked, not copied (a
+ * codec writing into one writes into the original).
+ */
+static int copy_dir(const char *src, const char *dst)
+{
+	struct dirent **names;
+	int k = scandir(src, &names, NULL, alphasort), status = 0;
+
+	if (k < 0 || (mkdir(dst, 0755) && errno != EEXIST)) {
+		fprintf(stderr, "seance: sweep: can't copy %s: %s\n", src,
+			strerror(errno));
+		if (k >= 0) {
+			for (int i = 0; i < k; i++)
+				free(names[i]);
+			free(names);
+		}
+		return -1;
+	}
+	for (int i = 0; i < k; i++) {
+		const char *n = names[i]->d_name;
+		char from[PATH_MAX], to[PATH_MAX];
+		struct stat st;
+
+		if (!status && strcmp(n, ".") && strcmp(n, "..")) {
+			if (snprintf(from, sizeof(from), "%s/%s", src, n) >=
+			    (int)sizeof(from) ||
+			    snprintf(to, sizeof(to), "%s/%s", dst, n) >=
+			    (int)sizeof(to)) {
+				errno = ENAMETOOLONG;
+				status = -1;
+			} else if (stat(from, &st))
+				;
+			else if (S_ISDIR(st.st_mode)) {
+				char *real = realpath(from, NULL);
+				if (!real || symlink(real, to))
+					status = -1;
+				free(real);
+			} else if (S_ISREG(st.st_mode) && copy_file(from, to))
+				status = -1;
+			if (status)
+				fprintf(stderr, "seance: sweep: can't copy %s: %s\n",
+					from, strerror(errno));
+		}
+		free(names[i]);
+	}
+	free(names);
+	return status;
+}
+
+/*
+ * Removes path: a directory with all in it, anything else (a link to a
+ * subdirectory of the original included) by unlinking it. Links aren't
+ * followed.
+ */
+static void remove_tree(const char *path)
+{
+	struct stat st;
+
+	if (lstat(path, &st))
+		return;
+	if (!S_ISDIR(st.st_mode)) {
+		unlink(path);
+		return;
+	}
+	struct dirent **names;
+	int k = scandir(path, &names, NULL, NULL);
+	for (int i = 0; i < k; i++) {
+		const char *n = names[i]->d_name;
+		char p[PATH_MAX];
+		if (strcmp(n, ".") && strcmp(n, "..") &&
+		    snprintf(p, sizeof(p), "%s/%s", path, n) < (int)sizeof(p))
+			remove_tree(p);
+		free(names[i]);
+	}
+	if (k >= 0)
+		free(names);
+	rmdir(path);
+}
+
+/* Removes a copy (its links to subdirectories, not what they point to). */
+static void remove_copy(const char *dir)
+{
+	remove_tree(dir);
+}
+
+/* The copy a target runs from, made on first use. */
+static struct copied_dir *dir_of(struct sweep *s, const char *target)
+{
+	char dir[PATH_MAX];
+	const char *slash = strrchr(target, '/');
+
+	snprintf(dir, sizeof(dir), "%.*s", slash ? (int)(slash - target) : 1,
+		 slash ? target : ".");
+	if (!dir[0])
+		strcpy(dir, "/");
+	char *real = realpath(dir, NULL);
+	if (!real)
+		return NULL;
+	for (size_t i = 0; i < s->ndirs; i++)
+		if (!strcmp(s->dirs[i]->src, real)) {
+			free(real);
+			return s->dirs[i];
+		}
+	/*
+	 * Each on its own: the targets keep pointers to theirs while the
+	 * list grows.
+	 */
+	struct copied_dir **all = realloc(s->dirs, (s->ndirs + 1) * sizeof(*all));
+	struct copied_dir *d = calloc(1, sizeof(*d));
+	char dst[PATH_MAX];
+	if (all)
+		s->dirs = all;
+	if (!all || !d) {
+		free(d);
+		free(real);
+		return NULL;
+	}
+	snprintf(dst, sizeof(dst), "%s/codecs%zu", s->work, s->ndirs);
+	remove_tree(dst);	/* an earlier sweep's, kept with --keep */
+	if (copy_dir(real, dst)) {
+		free(d);
+		free(real);
+		return NULL;
+	}
+	d->src = real;
+	d->dst = strdup(dst);
+	s->dirs[s->ndirs++] = d;
+	return d->dst ? d : NULL;
+}
+
+/* Messages name the codec's copy: name where it really is instead. */
+static void unmap_paths(const struct copied_dir *d, char *text, size_t size)
+{
+	size_t nd = strlen(d->dst), ns = strlen(d->src);
+	char *p = text;
+
+	while ((p = strstr(p, d->dst))) {
+		size_t tail = strlen(p + nd);
+		if ((size_t)(p - text) + ns + tail + 1 > size)
+			break;
+		memmove(p + ns, p + nd, tail + 1);
+		memcpy(p, d->src, ns);
+		p += ns;
+	}
+}
+
+static void add_name(char *list, size_t size, const char *name)
+{
+	size_t n = strlen(list);
+	if (n + 2 < size)
+		snprintf(list + n, size - n, "%s%s", n ? ", " : "", name);
+}
+
+/*
+ * What the codec run since before did in its directory's copy: noted in
+ * r->note, and undone, so the next codec finds the directory as it was.
+ */
+static void dir_check(const struct copied_dir *d, struct dir_listing *before,
+		      struct result *r)
+{
+	struct dir_listing after;
+	char wrote[160] = "", changed[160] = "", deleted[160] = "";
+	size_t i = 0, j = 0;
+
+	list_dir(d->dst, &after);
+	while (i < before->n || j < after.n) {
+		int c = i == before->n ? 1 : j == after.n ? -1 :
+			strcmp(before->e[i].name, after.e[j].name);
+		char from[PATH_MAX], to[PATH_MAX];
+		const char *name = c > 0 ? after.e[j].name : before->e[i].name;
+
+		snprintf(from, sizeof(from), "%s/%s", d->src, name);
+		snprintf(to, sizeof(to), "%s/%s", d->dst, name);
+		if (c < 0) {			/* deleted */
+			add_name(deleted, sizeof(deleted), name);
+			copy_file(from, to);
+			i++;
+		} else if (c > 0) {		/* new */
+			add_name(wrote, sizeof(wrote), name);
+			remove_tree(to);
+			j++;
+		} else {
+			const struct dir_entry *x = &before->e[i], *y = &after.e[j];
+			if (x->size != y->size ||
+			    x->mtime.tv_sec != y->mtime.tv_sec ||
+			    x->mtime.tv_nsec != y->mtime.tv_nsec) {
+				add_name(changed, sizeof(changed), name);
+				unlink(to);
+				copy_file(from, to);
+			}
+			i++;
+			j++;
+		}
+	}
+	list_free(&after);
+	if (!wrote[0] && !changed[0] && !deleted[0])
+		return;
+	size_t n = strlen(r->note);
+	snprintf(r->note + n, sizeof(r->note) - n, "%s(in its directory, it %s%s%s%s%s%s%s%s%s)",
+		 n ? " " : "",
+		 wrote[0] ? "wrote " : "", wrote,
+		 wrote[0] && (changed[0] || deleted[0]) ? "; " : "",
+		 changed[0] ? "changed " : "", changed,
+		 changed[0] && deleted[0] ? "; " : "",
+		 deleted[0] ? "deleted " : "", deleted, "");
+}
+
 static void remove_work(const struct sweep *s)
 {
 	char p[PATH_MAX];
@@ -1821,6 +2153,14 @@ static void remove_work(const struct sweep *s)
 			unlink(s->samples[i].file);
 			unlink(s->samples[i].ref);
 		}
+	for (size_t i = 0; i < s->ndirs; i++) {
+		if (!s->keep && s->dirs[i]->dst)
+			remove_copy(s->dirs[i]->dst);
+		free(s->dirs[i]->src);
+		free(s->dirs[i]->dst);
+		free(s->dirs[i]);
+	}
+	free(s->dirs);
 	if (s->keep)
 		return;
 	snprintf(p, sizeof(p), "%s/clip.y4m", s->work);
@@ -1839,7 +2179,8 @@ int cmd_sweep(int argc, char **argv)
 	const char *samples = NULL;
 	char **targets = NULL, self[PATH_MAX], what[PATH_MAX + 64];
 	size_t ntargets = 0, cap = 0;
-	int status = 0;
+	int status = 0, in_place = 0;
+	struct copied_dir **where = NULL;	/* each target's copy */
 
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
@@ -1858,6 +2199,8 @@ int cmd_sweep(int argc, char **argv)
 			keep = argv[++i];
 		else if (!strcmp(a, "--samples") && v)
 			samples = argv[++i];
+		else if (!strcmp(a, "--in-place"))
+			in_place = 1;
 		else if (!strcmp(a, "--timeout") && v) {
 			if (cli_parse_count(a, argv[++i], &s.timeout))
 				return 2;
@@ -1950,13 +2293,44 @@ int cmd_sweep(int argc, char **argv)
 			 "samples in %s", s.nsamples, samples);
 	}
 
-	if (!(s.results = calloc(ntargets, sizeof(*s.results)))) {
+	if (!(s.results = calloc(ntargets, sizeof(*s.results))) ||
+	    !(where = calloc(ntargets, sizeof(*where)))) {
 		remove_work(&s);
 		return 2;
 	}
+	/*
+	 * Each codec from the copy of its directory. A FOURCC found in a copy
+	 * isn't remembered in vfw.ini: the copy is gone once the sweep ends.
+	 */
+	if (!in_place)
+		setenv("VFW_REMEMBER", "0", 1);
+	for (size_t i = 0; i < ntargets && !in_place; i++) {
+		char path[PATH_MAX];
+		if (!(where[i] = dir_of(&s, targets[i]))) {
+			remove_work(&s);
+			return 2;
+		}
+		snprintf(path, sizeof(path), "%s/%s", where[i]->dst,
+			 base_name(targets[i]));
+		free(targets[i]);
+		targets[i] = strdup(path);
+		if (!targets[i]) {
+			remove_work(&s);
+			return 2;
+		}
+	}
 	printf("Sweeping %zu DLLs, given %s:\n\n", ntargets, what);
 	for (size_t i = 0; i < ntargets; i++) {
+		struct dir_listing before = { 0 };
+		if (where[i])
+			list_dir(where[i]->dst, &before);
 		sweep_one(&s, targets[i], &s.results[i]);
+		if (where[i]) {
+			dir_check(where[i], &before, &s.results[i]);
+			unmap_paths(where[i], s.results[i].note,
+				    sizeof(s.results[i].note));
+		}
+		list_free(&before);
 		s.count++;
 		print_line(stdout, &s.results[i]);
 		fflush(stdout);
@@ -1974,7 +2348,15 @@ int cmd_sweep(int argc, char **argv)
 			struct result *r = &s.results[i];
 			if (r->status != ST_DECODER)
 				continue;
+			struct dir_listing before = { 0 };
+			if (where[i])
+				list_dir(where[i]->dst, &before);
 			check_decoder(&s, i, targets[i], r);
+			if (where[i]) {
+				dir_check(where[i], &before, r);
+				unmap_paths(where[i], r->note, sizeof(r->note));
+			}
+			list_free(&before);
 			print_line(stdout, r);
 			fflush(stdout);
 			if (!s.keep) {
@@ -1989,6 +2371,7 @@ int cmd_sweep(int argc, char **argv)
 	for (size_t i = 0; i < ntargets; i++)
 		free(targets[i]);
 	free(targets);
+	free(where);
 
 	unsigned counts[ST_COUNT] = { 0 };
 	for (size_t i = 0; i < s.count; i++)

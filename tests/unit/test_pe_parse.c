@@ -419,6 +419,19 @@ static DWORD rng(void)
 	return rng_state;
 }
 
+static int cut_tested;
+
+/* Where the section table starts in a PE file. */
+static size_t section_table(const BYTE *file)
+{
+	DWORD nt;
+	WORD opt;
+
+	memcpy(&nt, file + 0x3c, sizeof(nt));
+	memcpy(&opt, file + nt + 4 + 16, sizeof(opt));	/* SizeOfOptionalHeader */
+	return nt + 4 + sizeof(IMAGE_FILE_HEADER) + opt;
+}
+
 static void test_truncation_and_corruption(const char *path)
 {
 	void *orig;
@@ -428,8 +441,9 @@ static void test_truncation_and_corruption(const char *path)
 	CHECK_EQ(vfw_read_file(path, &orig, &len), 0);
 
 	/*
-	 * A truncated file parses exactly when every section's raw data is
-	 * still there (mingw appends a symbol table that is not needed).
+	 * A truncated file parses exactly when every section's raw data
+	 * starts inside it: one cut short is zero-filled, as Windows does
+	 * (mingw appends a symbol table that is not needed).
 	 */
 	struct pe_image *full = pe_parse(orig, len);
 	size_t need = 0;
@@ -438,9 +452,9 @@ static void test_truncation_and_corruption(const char *path)
 	runs_here = full && full->nt.FileHeader.Machine == PE_HOST_MACHINE;
 	for (unsigned i = 0; full && i < full->nsections; i++) {
 		const IMAGE_SECTION_HEADER *s = &full->sections[i];
-		size_t end = (size_t)s->PointerToRawData + s->SizeOfRawData;
-		if (s->SizeOfRawData && end > need)
-			need = end;
+		size_t start = (size_t)s->PointerToRawData + 1;
+		if (s->SizeOfRawData && start > need)
+			need = start;
 	}
 	pe_free(full);
 	CHECK(need > 0 && need <= len);
@@ -456,6 +470,74 @@ static void test_truncation_and_corruption(const char *path)
 		}
 	}
 	CHECK_EQ(wrong, 0);
+
+	/*
+	 * Cut inside the relocations (when theirs is the last section the
+	 * file holds): the image still maps at its preferred base, but not
+	 * away from it, with half its relocations missing.
+	 */
+	full = pe_parse(orig, len);
+	const IMAGE_DATA_DIRECTORY *rd = full ?
+		pe_dir(full, IMAGE_DIRECTORY_ENTRY_BASERELOC) : NULL;
+	size_t cut = 0;
+	for (unsigned i = 0; rd && i < full->nsections; i++) {
+		const IMAGE_SECTION_HEADER *s = &full->sections[i];
+		if (rd->VirtualAddress >= s->VirtualAddress &&
+		    rd->VirtualAddress < s->VirtualAddress + s->SizeOfRawData &&
+		    rd->Size > 8 && s->PointerToRawData + 1 == need)
+			cut = s->PointerToRawData +
+			      (rd->VirtualAddress - s->VirtualAddress) + 8;
+	}
+	pe_free(full);
+	if (cut && runs_here) {
+		struct pe_image *img = pe_parse(orig, cut);
+		CHECK(img != NULL);
+		CHECK(img && pe_map(img, PE_MAP_FORCE_RELOC) != 0);
+		pe_free(img);
+		/*
+		 * At its preferred base it maps, where that is free (a
+		 * sanitizer's shadow memory may hold it, and then the image
+		 * has to move, and is refused the same way).
+		 */
+		img = pe_parse(orig, cut);
+		CHECK(img != NULL);
+		if (img && pe_map(img, 0) == 0)
+			CHECK(!img->relocated);
+		pe_free(img);
+		cut_tested++;
+
+		/*
+		 * Two sections cut short, the relocations' first in the
+		 * table: the second's missing part doesn't hide the first's.
+		 * The other one is made to start where the relocations do.
+		 */
+		BYTE *two = malloc(cut);
+		full = pe_parse(orig, len);
+		size_t sec_off = full ? section_table(orig) : 0;
+		unsigned nrel = 0;
+		for (unsigned i = 0; full && i < full->nsections; i++)
+			if (full->sections[i].PointerToRawData + 1 == need)
+				nrel = i;
+		if (two && full && sec_off && nrel > 0) {
+			IMAGE_SECTION_HEADER a, r;
+			memcpy(two, orig, cut);
+			memcpy(&a, two + sec_off, sizeof(a));
+			memcpy(&r, two + sec_off + nrel * sizeof(r), sizeof(r));
+			a.PointerToRawData = r.PointerToRawData;
+			a.SizeOfRawData = r.SizeOfRawData;
+			if (a.Misc.VirtualSize < 64)
+				a.Misc.VirtualSize = 64;
+			memcpy(two + sec_off, &r, sizeof(r));
+			memcpy(two + sec_off + nrel * sizeof(a), &a, sizeof(a));
+			img = pe_parse(two, cut);
+			CHECK(img != NULL);
+			CHECK(img && img->ncuts == 2);
+			CHECK(img && pe_map(img, PE_MAP_FORCE_RELOC) != 0);
+			pe_free(img);
+		}
+		pe_free(full);
+		free(two);
+	}
 
 	/* Random corruption; whatever still parses must walk safely. */
 	BYTE *buf = malloc(len);
@@ -584,5 +666,6 @@ int main(void)
 	test_truncation_and_corruption(fixture32("pe_tls.dll"));
 	test_truncation_and_corruption(fixture32("testcodec.dll"));
 	test_pe64();
+	fprintf(stderr, "test_pe_parse: %d images cut inside their relocations\n", cut_tested);
 	return test_summary("test_pe_parse");
 }

@@ -100,6 +100,23 @@ void k32_cs_leave(CRITICAL_SECTION *cs);
 /* SetEvent, or PulseEvent with pulse. */
 BOOL event_signal(HANDLE h, int pulse);
 
+/*
+ * For ntdll's events. event_change sets an event's state (pulsing it with
+ * pulse), with its state before in *prev; 0 for a bad handle.
+ * event_create_nt creates one, or with open_if opens the existing event of
+ * that name; event_open_nt opens one (ERROR_INVALID_HANDLE if the name is
+ * another kind of object's). caseless matches names as
+ * OBJ_CASE_INSENSITIVE does.
+ */
+enum event_result {
+	EVENT_CREATED, EVENT_OPENED, EVENT_NAME_COLLISION, EVENT_TYPE_MISMATCH,
+	EVENT_NO_MEMORY,
+};
+int event_change(HANDLE h, int state, int pulse, LONG *prev);
+enum event_result event_create_nt(BOOL manual, BOOL initial, const char *name,
+				   int caseless, int open_if, HANDLE *out);
+HANDLE event_open_nt(const char *name, int caseless);
+
 /* Runs Fls callbacks and thread cleanup for the exiting thread. */
 void thread_exit_cleanup(void);
 

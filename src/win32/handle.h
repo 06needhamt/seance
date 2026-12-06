@@ -70,6 +70,8 @@ BOOL handle_close(HANDLE h);
  * a new reference to the object called name, or NULL.
  */
 struct kobject *kobj_find_named(const char *name);
+/* Caseless: as NT's OBJ_CASE_INSENSITIVE, for ASCII letters. */
+struct kobject *kobj_find_named_ex(const char *name, int caseless);
 /* Names obj; the name is dropped when the object is destroyed. */
 void kobj_set_name(struct kobject *obj, const char *name);
 

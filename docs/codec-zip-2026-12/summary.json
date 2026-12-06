@@ -1,0 +1,65 @@
+{
+ "files": 1762,
+ "codecs": 498,
+ "support": 1264,
+ "status": {
+  "decodes": 26,
+  "decoder": 167,
+  "fails": 115,
+  "encodes": 31,
+  "crash": 10,
+  "round-trip": 149
+ },
+ "fault": {
+  "ok": 373,
+  "codec": 7,
+  "codec-crash": 4,
+  "16-bit": 7,
+  "no-sample": 16,
+  "setup": 3,
+  "hardware": 1,
+  "companion": 29,
+  "seance": 8,
+  "licence": 29,
+  "container": 4,
+  "sweep": 9,
+  "investigate": 6,
+  "other": 1,
+  "sweep+codec": 1
+ },
+ "ffmpeg": {
+  "Yes": 295,
+  "Partial": 36,
+  "No": 149,
+  "unknown": 18
+ },
+ "kind": {
+  "Real": 15,
+  "DirectShow": 141,
+  "VfW": 256,
+  "16-bit": 7,
+  "DMO": 32,
+  "ACM": 5,
+  "Did not load": 42
+ },
+ "groups": {
+  "Codec core / companion library": 79,
+  "Application component": 364,
+  "DirectShow filter / player component (not a codec)": 360,
+  "Installer / setup helper": 32,
+  "16-bit Windows 3.x DLL": 31,
+  "Unknown (no version info)": 129,
+  "Capture / device driver component": 60,
+  "COM proxy/stub": 9,
+  "Windows system / runtime DLL": 40,
+  "General-purpose library": 78,
+  "Portable-device / WMDM component": 16,
+  "Cygwin runtime / POSIX library": 59,
+  "Corrupt / not a PE": 7
+ },
+ "sup_loads": {
+  "yes": 1064,
+  "no": 200
+ },
+ "ffmpeg_no_working": 113
+}

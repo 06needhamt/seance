@@ -12,6 +12,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/wait.h>
+#include <errno.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -73,6 +74,10 @@ static int usage(void)
 		"  --state <file>       codec state to set first (ICM_SETSTATE)\n"
 		"  --save-state <file>  write the codec's state afterwards\n"
 		"  --odml               write OpenDML (AVI 2.0) indexes\n"
+		"  --realtime           VfW: give the codec frames no faster than\n"
+		"                       the frame rate, for codecs that control\n"
+		"                       their rate against the clock (Intel H.261\n"
+		"                       and H.263)\n"
 		"\n"
 		"Audio, with a DirectShow filter, DMO or ACM driver (taken for a\n"
 		".wav input, raw PCM, an AVI without video, a .wav or .pcm output,\n"
@@ -596,6 +601,24 @@ static double now(void)
 	return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/*
+ * --realtime: waits a frame interval, and 2 ms more, after the last
+ * frame went (*last): codecs that time frames with timeGetTime refuse one
+ * that comes even a millisecond early by their count.
+ */
+static void pace(double *last, DWORD rate, DWORD scale)
+{
+	double wait = *last ? *last + (double)scale / rate + 0.002 - now() : 0;
+
+	if (wait > 0) {
+		struct timespec ts = { (time_t)wait,
+				       (long)((wait - (time_t)wait) * 1e9) };
+		while (nanosleep(&ts, &ts) && errno == EINTR)
+			;
+	}
+	*last = now();
+}
+
 struct com_encode_output {
 	struct avi_writer *writer;
 	uint64_t bytes;
@@ -1008,6 +1031,7 @@ int cmd_encode(int argc, char **argv)
 	const char *forced = NULL, *state_path = NULL, *save_path = NULL;
 	unsigned long start = 0, count = (unsigned long)-1, quality = (unsigned long)-1;
 	unsigned long keyint = (unsigned long)-1, bitrate = 0, stream = (unsigned long)-1;
+	int realtime = 0;	/* --realtime */
 	unsigned long channels = 0, hz = 0;
 	const char *raw = NULL;
 	int want_audio = 0;
@@ -1036,6 +1060,8 @@ int cmd_encode(int argc, char **argv)
 			save_path = argv[++i];
 		else if (!strcmp(a, "--odml"))
 			wo.force_odml = 1;
+		else if (!strcmp(a, "--realtime"))
+			realtime = 1;
 		else if (!strcmp(a, "--size") && v) {
 			LONG w, h;
 			if (cli_parse_size(a, argv[++i], &w, &h))
@@ -1346,6 +1372,7 @@ int cmd_encode(int argc, char **argv)
 	unsigned long read = 0, written = 0, keys = 0;
 	uint64_t bytes = 0;
 	double busy = 0;
+	double last_frame = 0;	/* --realtime: when the last frame went */
 	int flip_input = 0;
 	for (;;) {
 		if (count != (unsigned long)-1 && written >= count)
@@ -1378,6 +1405,8 @@ int cmd_encode(int argc, char **argv)
 		}
 		BOOL key = FALSE;
 		LONG size = 0;
+		if (realtime)
+			pace(&last_frame, rate, scale);
 		double t = now();
 		void *data = ic_seq_frame(&cv, 0, bits, &key, &size);
 		busy += now() - t;
@@ -1408,6 +1437,11 @@ int cmd_encode(int argc, char **argv)
 				if (turn_over(&feed, bits, len, &flipped,
 					      &flipped_size))
 					goto done;
+				/* The first frame again: the wait counts from it. */
+				if (realtime) {
+					last_frame = 0;
+					pace(&last_frame, rate, scale);
+				}
 				t = now();
 				data = ic_seq_frame(&cv, 0, flipped, &key, &size);
 				busy += now() - t;

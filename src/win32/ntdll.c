@@ -1,15 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * ntdll.dll: the few Rtl functions DLLs import directly, and the C
- * library functions it has its own copies of.
+ * ntdll.dll: the few Rtl functions DLLs import directly, the C library
+ * functions it has its own copies of, and the native event calls (Cygwin's
+ * DllMain makes its events with NtCreateEvent), on kernel32's events.
  */
 #include <stdarg.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "runtime/builtin.h"
 #include "runtime/seh.h"
 #include "runtime/teb.h"
+#include "win32/codepage.h"
 #include "win32/crt.h"
+#include "win32/k32.h"
 #include "win32/winva.h"
 
 #define NT(ret) static ret STUB_WINAPI
@@ -153,6 +157,134 @@ NT(NTSTATUS) nt_NtQueryInformationProcess(HANDLE process, ULONG cls,
 	}
 }
 
+/* Events, by kernel32's: a name is its last component ("\\BaseNamedObjects\\x"). */
+#define STATUS_INVALID_HANDLE        ((NTSTATUS)0xC0000008)
+#define STATUS_INVALID_PARAMETER     ((NTSTATUS)0xC000000D)
+#define STATUS_NO_MEMORY             ((NTSTATUS)0xC0000017)
+#define STATUS_OBJECT_NAME_NOT_FOUND ((NTSTATUS)0xC0000034)
+#define STATUS_OBJECT_NAME_EXISTS    ((NTSTATUS)0x40000000)
+#define STATUS_OBJECT_TYPE_MISMATCH  ((NTSTATUS)0xC0000024)
+#define STATUS_OBJECT_NAME_COLLISION ((NTSTATUS)0xC0000035)
+#define OBJ_CASE_INSENSITIVE 0x00000040
+#define OBJ_OPENIF           0x00000080
+
+typedef struct {
+	USHORT Length, MaximumLength;	/* in bytes */
+	WCHAR *Buffer;
+} NT_UNICODE_STRING;
+
+typedef struct {
+	ULONG Length;
+	HANDLE RootDirectory;
+	NT_UNICODE_STRING *ObjectName;
+	ULONG Attributes;
+	void *SecurityDescriptor, *SecurityQualityOfService;
+} NT_OBJECT_ATTRIBUTES;
+
+/* The object's name, NUL-terminated, in buf; NULL if it has none. */
+static const WCHAR *object_name(const NT_OBJECT_ATTRIBUTES *oa, WCHAR *buf,
+				size_t n)
+{
+	if (!oa || !oa->ObjectName || !oa->ObjectName->Buffer ||
+	    !oa->ObjectName->Length)
+		return NULL;
+	const WCHAR *w = oa->ObjectName->Buffer;
+	size_t len = oa->ObjectName->Length / sizeof(WCHAR), start = 0;
+	for (size_t i = 0; i < len; i++)
+		if (w[i] == '\\')
+			start = i + 1;
+	len -= start;
+	if (len >= n)
+		len = n - 1;
+	memcpy(buf, w + start, len * sizeof(WCHAR));
+	buf[len] = 0;
+	return buf;
+}
+
+static int caseless(const NT_OBJECT_ATTRIBUTES *oa)
+{
+	return oa && (oa->Attributes & OBJ_CASE_INSENSITIVE);
+}
+
+/*
+ * type: NotificationEvent (0, manual reset) or SynchronizationEvent (1).
+ * An existing event of the name is opened only with OBJ_OPENIF.
+ */
+NT(NTSTATUS) nt_NtCreateEvent(HANDLE *out, DWORD access,
+			      const NT_OBJECT_ATTRIBUTES *oa, int type,
+			      BOOLEAN initial)
+{
+	WCHAR buf[260];
+
+	if (!out || type < 0 || type > 1)
+		return STATUS_INVALID_PARAMETER;
+	const WCHAR *name = object_name(oa, buf, sizeof(buf) / sizeof(buf[0]));
+	char *u = name ? utf16_to_utf8_dup(name) : NULL;
+	if (name && !u)
+		return STATUS_NO_MEMORY;
+	enum event_result r = event_create_nt(type == 0, initial, u, caseless(oa),
+					      oa && (oa->Attributes & OBJ_OPENIF),
+					      out);
+	free(u);
+	switch (r) {
+	case EVENT_CREATED:		return STATUS_SUCCESS;
+	case EVENT_OPENED:		return STATUS_OBJECT_NAME_EXISTS;
+	case EVENT_NAME_COLLISION:	return STATUS_OBJECT_NAME_COLLISION;
+	case EVENT_TYPE_MISMATCH:	return STATUS_OBJECT_TYPE_MISMATCH;
+	default:			return STATUS_NO_MEMORY;
+	}
+}
+
+NT(NTSTATUS) nt_NtOpenEvent(HANDLE *out, DWORD access,
+			    const NT_OBJECT_ATTRIBUTES *oa)
+{
+	WCHAR buf[260];
+	const WCHAR *name = object_name(oa, buf, sizeof(buf) / sizeof(buf[0]));
+
+	if (!out)
+		return STATUS_INVALID_PARAMETER;
+	*out = NULL;
+	if (!name)
+		return STATUS_OBJECT_NAME_NOT_FOUND;
+	char *u = utf16_to_utf8_dup(name);
+	if (!u)
+		return STATUS_NO_MEMORY;
+	*out = event_open_nt(u, caseless(oa));
+	free(u);
+	if (*out)
+		return STATUS_SUCCESS;
+	/* ERROR_INVALID_HANDLE: the name is another kind of object's. */
+	return nt_RtlGetLastWin32Error() == 6 ? STATUS_OBJECT_TYPE_MISMATCH :
+	       STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/* Changes the event's state, with what it was before in *prev. */
+static NTSTATUS event_call(HANDLE h, int state, int pulse, LONG *prev)
+{
+	return event_change(h, state, pulse, prev) ? STATUS_SUCCESS :
+	       STATUS_INVALID_HANDLE;
+}
+
+NT(NTSTATUS) nt_NtSetEvent(HANDLE h, LONG *prev)
+{
+	return event_call(h, 1, 0, prev);
+}
+
+NT(NTSTATUS) nt_NtResetEvent(HANDLE h, LONG *prev)
+{
+	return event_call(h, 0, 0, prev);
+}
+
+NT(NTSTATUS) nt_NtClearEvent(HANDLE h)
+{
+	return event_call(h, 0, 0, NULL);
+}
+
+NT(NTSTATUS) nt_NtPulseEvent(HANDLE h, LONG *prev)
+{
+	return event_call(h, 1, 1, prev);
+}
+
 /* msvcrt's, as ntdll's are (crt_printf.c). */
 static int STUB_CDECL nt__vsnprintf(char *buf, SIZE_T n, const char *fmt,
 				    win_va_list ap)
@@ -190,7 +322,19 @@ static int STUB_CDECL nt__snwprintf(WCHAR *buf, SIZE_T n, const WCHAR *fmt,
 #define E2(name) { #name, 0, (void *)seh_##name }
 
 static const struct builtin_export exports[] = {
+	E(NtClearEvent),
+	E(NtCreateEvent),
 	E(NtCurrentTeb),
+	E(NtOpenEvent),
+	E(NtPulseEvent),
+	E(NtResetEvent),
+	E(NtSetEvent),
+	{ "ZwClearEvent", 0, (void *)nt_NtClearEvent },
+	{ "ZwCreateEvent", 0, (void *)nt_NtCreateEvent },
+	{ "ZwOpenEvent", 0, (void *)nt_NtOpenEvent },
+	{ "ZwPulseEvent", 0, (void *)nt_NtPulseEvent },
+	{ "ZwResetEvent", 0, (void *)nt_NtResetEvent },
+	{ "ZwSetEvent", 0, (void *)nt_NtSetEvent },
 	E(NtQueryInformationProcess),
 	E(NtQuerySystemInformation),
 	{ "ZwQueryInformationProcess", 0, (void *)nt_NtQueryInformationProcess },

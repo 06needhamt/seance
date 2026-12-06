@@ -423,6 +423,177 @@ static void test_msvcrt(void)
 	mod_free(c);
 }
 
+/* MIDL's proxy/stub tables, as small as NdrDllRegisterProxy reads them. */
+struct t_stub_vtbl {
+	const GUID *piid;
+	const void *server_info;
+	ULONG dispatch_count;
+	const void *dispatch_table;
+};
+
+struct t_proxy_file_info {
+	const void *const *proxy_vtbls;
+	const struct t_stub_vtbl *const *stub_vtbls;
+	const char *const *names;
+	const GUID *const *delegated;
+	void *lookup;
+	unsigned short table_size, table_version;
+	const GUID *const *async;
+	LONG_PTR filler[3];
+};
+
+/* A *ps.dll's DllRegisterServer: its interfaces, served by its factory. */
+static void test_ndr_register_proxy(void)
+{
+	struct module *m = mod_load("rpcrt4.dll", NULL);
+	struct module *adv = mod_load("advapi32.dll", NULL);
+	CHECK(m && adv);
+	if (!m || !adv)
+		return;
+	FN(m, LONG, NdrDllRegisterProxy, HMODULE, const void *, const GUID *);
+	FN(m, LONG, NdrDllUnregisterProxy, HMODULE, const void *, const GUID *);
+	FN(adv, LONG, RegGetValueA, HKEY, LPCSTR, LPCSTR, DWORD, LPDWORD, PVOID, LPDWORD);
+	static const GUID i1 = { 0x11112222, 0x3333, 0x4444,
+				 { 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc } };
+	static const GUID i2 = { 0xa1b2c3d4, 0x0001, 0x0002,
+				 { 1, 2, 3, 4, 5, 6, 7, 8 } };
+	static const struct t_stub_vtbl s1 = { &i1, NULL, 7, NULL };
+	static const struct t_stub_vtbl s2 = { &i2, NULL, 4, NULL };
+	static const struct t_stub_vtbl *const stubs[] = { &s1, &s2, NULL };
+	static const char *const names[] = { "IFirst", "ISecond", NULL };
+	static const struct t_proxy_file_info file = { NULL, stubs, names, NULL,
+						       NULL, 2, 2, NULL, { 0 } };
+	static const struct t_proxy_file_info *const files[] = { &file, NULL };
+	char buf[300];
+	DWORD n = sizeof(buf);
+
+	CHECK_EQ(NdrDllRegisterProxy((HMODULE)m->base, files, NULL), 0);
+	CHECK_EQ(RegGetValueA(HKEY_CLASSES_ROOT,
+			      "Interface\\{A1B2C3D4-0001-0002-0102-030405060708}",
+			      NULL, RRF_RT_REG_SZ, NULL, buf, &n), 0);
+	CHECK_STR(buf, "ISecond");
+	n = sizeof(buf);
+	/* No CLSID given: the factory's is the first interface's IID. */
+	CHECK_EQ(RegGetValueA(HKEY_CLASSES_ROOT,
+			      "Interface\\{A1B2C3D4-0001-0002-0102-030405060708}\\ProxyStubClsid32",
+			      NULL, RRF_RT_REG_SZ, NULL, buf, &n), 0);
+	CHECK_STR(buf, "{11112222-3333-4444-5566-778899AABBCC}");
+	n = sizeof(buf);
+	CHECK_EQ(RegGetValueA(HKEY_CLASSES_ROOT,
+			      "Interface\\{11112222-3333-4444-5566-778899AABBCC}\\NumMethods",
+			      NULL, RRF_RT_REG_SZ, NULL, buf, &n), 0);
+	CHECK_STR(buf, "7");
+	n = sizeof(buf);
+	CHECK_EQ(RegGetValueA(HKEY_CLASSES_ROOT,
+			      "CLSID\\{11112222-3333-4444-5566-778899AABBCC}\\InProcServer32",
+			      "ThreadingModel", RRF_RT_REG_SZ, NULL, buf, &n), 0);
+	CHECK_STR(buf, "Both");
+	CHECK_EQ(NdrDllUnregisterProxy((HMODULE)m->base, files, NULL), 0);
+	n = sizeof(buf);
+	CHECK(RegGetValueA(HKEY_CLASSES_ROOT,
+			   "Interface\\{11112222-3333-4444-5566-778899AABBCC}",
+			   NULL, RRF_RT_REG_SZ, NULL, buf, &n) != 0);
+	mod_free(adv);
+	mod_free(m);
+}
+
+/* ntdll's native events, on kernel32's (cygwin1.dll makes them in DllMain). */
+typedef struct {
+	USHORT Length, MaximumLength;
+	WCHAR *Buffer;
+} TEST_UNICODE_STRING;
+
+typedef struct {
+	ULONG Length;
+	HANDLE RootDirectory;
+	TEST_UNICODE_STRING *ObjectName;
+	ULONG Attributes;
+	void *SecurityDescriptor, *SecurityQualityOfService;
+} TEST_OBJECT_ATTRIBUTES;
+
+static void test_nt_events(void)
+{
+	struct module *nt = mod_load("ntdll.dll", NULL);
+	struct module *k = mod_load("kernel32.dll", NULL);
+	CHECK(nt && k);
+	if (!nt || !k)
+		return;
+	FN(nt, LONG, NtCreateEvent, HANDLE *, DWORD, TEST_OBJECT_ATTRIBUTES *, int, BOOLEAN);
+	FN(nt, LONG, NtOpenEvent, HANDLE *, DWORD, TEST_OBJECT_ATTRIBUTES *);
+	FN(nt, LONG, NtSetEvent, HANDLE, LONG *);
+	FN(nt, LONG, NtResetEvent, HANDLE, LONG *);
+	FN(k, DWORD, WaitForSingleObject, HANDLE, DWORD);
+	FN(k, BOOL, CloseHandle, HANDLE);
+	WCHAR path[] = { '\\', 'B', 'a', 's', 'e', 'N', 'a', 'm', 'e', 'd', 'O',
+			 'b', 'j', 'e', 'c', 't', 's', '\\', 'c', 'y', 'g', 0 };
+	TEST_UNICODE_STRING us = { sizeof(path) - 2, sizeof(path), path };
+	TEST_OBJECT_ATTRIBUTES oa = { sizeof(oa), NULL, &us, 0, NULL, NULL };
+	HANDLE e = NULL, e2 = NULL, e3 = NULL;
+	LONG prev = 7;
+
+	CHECK_EQ(NtCreateEvent(&e, 0x1f0003, &oa, 0, 0), 0);
+	CHECK(e != NULL);
+	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_TIMEOUT);
+	CHECK_EQ(NtSetEvent(e, &prev), 0);
+	CHECK_EQ(prev, 0);
+	CHECK_EQ(NtSetEvent(e, &prev), 0);
+	CHECK_EQ(prev, 1);			/* it was set already */
+	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);
+	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);	/* manual reset */
+	CHECK_EQ(NtResetEvent(e, NULL), 0);
+	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_TIMEOUT);
+	/*
+	 * The same name again: with OBJ_OPENIF, the same event, and it says
+	 * so; without, a collision.
+	 */
+	HANDLE clash = (HANDLE)1;
+	CHECK_EQ(NtCreateEvent(&clash, 0x1f0003, &oa, 0, 0), (LONG)0xC0000035);
+	CHECK(clash == NULL);
+	oa.Attributes = 0x80;			/* OBJ_OPENIF */
+	CHECK_EQ(NtCreateEvent(&e2, 0x1f0003, &oa, 0, 0), 0x40000000);
+	oa.Attributes = 0;
+	CHECK_EQ(NtOpenEvent(&e3, 0x1f0003, &oa), 0);
+	/* By another case only with OBJ_CASE_INSENSITIVE. */
+	path[18] = 'C'; path[19] = 'Y'; path[20] = 'G';
+	HANDLE upper = NULL;
+	CHECK_EQ(NtOpenEvent(&upper, 0x1f0003, &oa), (LONG)0xC0000034);
+	oa.Attributes = 0x40;			/* OBJ_CASE_INSENSITIVE */
+	CHECK_EQ(NtOpenEvent(&upper, 0x1f0003, &oa), 0);
+	CHECK(upper != NULL);
+	CloseHandle(upper);
+	oa.Attributes = 0;
+	path[18] = 'c'; path[19] = 'y'; path[20] = 'g';
+	/* A name that is a mutex's: the wrong type, opened or created. */
+	FN(k, HANDLE, CreateMutexW, void *, BOOL, const WCHAR *);
+	static const WCHAR mname[] = { 'n', 't', 'm', 't', 'x', 0 };
+	WCHAR mpath[] = { '\\', 'n', 't', 'm', 't', 'x', 0 };
+	TEST_UNICODE_STRING mus = { sizeof(mpath) - 2, sizeof(mpath), mpath };
+	TEST_OBJECT_ATTRIBUTES moa = { sizeof(moa), NULL, &mus, 0, NULL, NULL };
+	HANDLE mtx = CreateMutexW(NULL, FALSE, mname), wrong = NULL;
+	CHECK(mtx != NULL);
+	CHECK_EQ(NtOpenEvent(&wrong, 0x1f0003, &moa), (LONG)0xC0000024);
+	CHECK_EQ(NtCreateEvent(&wrong, 0x1f0003, &moa, 0, 0), (LONG)0xC0000024);
+	CHECK(wrong == NULL);
+	CloseHandle(mtx);
+	CHECK_EQ(NtSetEvent(e3, NULL), 0);
+	CHECK_EQ(WaitForSingleObject(e, 0), WAIT_OBJECT_0);
+	path[18] = 'x';
+	HANDLE none = NULL;
+	CHECK_EQ(NtOpenEvent(&none, 0x1f0003, &oa), (LONG)0xC0000034);
+	CHECK_EQ(NtSetEvent(NULL, NULL), (LONG)0xC0000008);
+	/* An auto-reset event, unnamed. */
+	HANDLE a = NULL;
+	CHECK_EQ(NtCreateEvent(&a, 0x1f0003, NULL, 1, 1), 0);
+	CHECK_EQ(WaitForSingleObject(a, 0), WAIT_OBJECT_0);
+	CHECK_EQ(WaitForSingleObject(a, 0), WAIT_TIMEOUT);
+	CloseHandle(a);
+	CloseHandle(e3);
+	CloseHandle(e2);
+	CloseHandle(e);
+	mod_free(k);
+	mod_free(nt);
+}
+
 /* ws2_32: Winsock for a machine with no network. */
 
 #define WSAEINVAL 10022
@@ -2822,6 +2993,8 @@ int main(void)
 
 	test_bcrypt();
 	test_rpcrt4();
+	test_nt_events();
+	test_ndr_register_proxy();
 	test_topology();
 	test_crypt32();
 	test_d3d9();

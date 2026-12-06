@@ -821,10 +821,45 @@ WINFN(BOOL) k32_SetThreadGroupAffinity(HANDLE thread, const GROUP_AFFINITY *a,
 	return TRUE;
 }
 
+WINFN(DWORD) k32_QueueUserAPC(void *fn, HANDLE thread, ULONG_PTR data)
+{
+	win_set_error(ERROR_NOT_SUPPORTED);
+	return 0;
+}
+
+WINFN(BOOL) k32_SetProcessWorkingSetSize(HANDLE p, SIZE_T lo, SIZE_T hi)
+{
+	return TRUE;
+}
+
+WINFN(HANDLE) k32_CreateMailslotA(LPCSTR name, DWORD max, DWORD timeout, LPSECURITY_ATTRIBUTES sa)
+{
+	win_set_error(ERROR_CALL_NOT_IMPLEMENTED);
+	return INVALID_HANDLE_VALUE;
+}
+
+WINFN(BOOL) k32_GetMailslotInfo(HANDLE h, LPDWORD a, LPDWORD b, LPDWORD c, LPDWORD d)
+{
+	win_set_error(ERROR_INVALID_HANDLE);
+	return FALSE;
+}
+
+WINFN(HANDLE) k32_CreateRemoteThread(HANDLE process, LPSECURITY_ATTRIBUTES sa,
+		SIZE_T stack, LPTHREAD_START_ROUTINE start, LPVOID param, DWORD flags, LPDWORD id)
+{
+	win_set_error(ERROR_ACCESS_DENIED);
+	return NULL;
+}
+
 #define E(name) { #name, 0, (void *)k32_##name }
 
 const struct builtin_export k32_thread_exports[] = {
 	E(CreateThread),
+	E(CreateRemoteThread),
+	E(CreateMailslotA),
+	E(GetMailslotInfo),
+	E(SetProcessWorkingSetSize),
+	E(QueueUserAPC),
 	E(ExitProcess),
 	E(ExitThread),
 	E(FatalAppExitA),

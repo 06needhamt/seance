@@ -227,6 +227,14 @@ static void error_prefix(const char *prefix)
 	vfw_set_error("%s: %s", prefix, msg);
 }
 
+/* DllMain (or TLS callbacks) of DLLs being attached on this thread. */
+static __thread int attaching_here;
+
+int mod_attaching_here(void)
+{
+	return attaching_here > 0;
+}
+
 struct module *mod_find(const char *name)
 {
 	char want[256];
@@ -820,8 +828,11 @@ static struct module *load_pe(const char *path)
 	}
 	/* From before its TLS callbacks, which may load DLLs too. */
 	unsigned mark = mod_missing_mark();
+	attaching_here++;
 	pe_tls_notify(img, DLL_PROCESS_ATTACH);
-	if (!pe_call_entry(img, DLL_PROCESS_ATTACH)) {
+	int attached = pe_call_entry(img, DLL_PROCESS_ATTACH);
+	attaching_here--;
+	if (!attached) {
 		char looked[512];
 		mod_missing_since(mark, looked, sizeof(looked));
 		int one = !strchr(looked, ',');

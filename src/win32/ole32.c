@@ -209,6 +209,20 @@ static const IMallocVtbl malloc_vtbl = {
 };
 static IMalloc task_malloc = { &malloc_vtbl };
 
+/*
+ * A number for the calling thread's COM "process", unique among the
+ * threads that ask: Windows numbers them from 1 as each first asks.
+ */
+WINFN(DWORD) ole_CoGetCurrentProcess(void)
+{
+	static LONG next;
+	static __thread DWORD mine;
+
+	if (!mine)
+		mine = (DWORD)__atomic_add_fetch(&next, 1, __ATOMIC_RELAXED);
+	return mine;
+}
+
 WINFN(HRESULT) ole_CoGetMalloc(DWORD context, LPMALLOC *out)
 {
 	if (!out)
@@ -872,6 +886,7 @@ static const struct builtin_export exports[] = {
 	{ "CoFreeUnusedLibraries", 0, ole_CoFreeUnusedLibraries },
 	{ "CoFreeUnusedLibrariesEx", 0, ole_CoFreeUnusedLibrariesEx },
 	{ "CoGetClassObject", 0, ole_CoGetClassObject },
+	{ "CoGetCurrentProcess", 0, ole_CoGetCurrentProcess },
 	{ "CoGetMalloc", 0, ole_CoGetMalloc },
 	{ "CoInitialize", 0, ole_CoInitialize },
 	{ "CoInitializeEx", 0, ole_CoInitializeEx },

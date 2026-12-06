@@ -90,6 +90,7 @@ void gdi_free(struct gdi_obj *o)
 		free(o->u.pal.entries);
 		break;
 	case OBJ_ENHMETAFILE:
+	case OBJ_METAFILE:
 		free(o->u.emf.bits);
 		break;
 	case OBJ_DC:
@@ -159,11 +160,12 @@ WINFN(HBRUSH) gdi_CreatePatternBrush(HBITMAP bitmap)
 	return brush;
 }
 
-WINFN(HGDIOBJ) gdi_SetEnhMetaFileBits(UINT size, const BYTE *bits)
+/* A metafile (enhanced or Windows 3.x) is kept as its bits; nothing plays it. */
+static HGDIOBJ metafile_from_bits(DWORD type, UINT size, const BYTE *bits)
 {
 	if (!size || !bits) return NULL;
 	gdi_lock();
-	struct gdi_obj *o = gdi_new(OBJ_ENHMETAFILE);
+	struct gdi_obj *o = gdi_new(type);
 	if (o) {
 		o->u.emf.bits = malloc(size);
 		if (!o->u.emf.bits) { gdi_free(o); o = NULL; }
@@ -172,6 +174,49 @@ WINFN(HGDIOBJ) gdi_SetEnhMetaFileBits(UINT size, const BYTE *bits)
 	HGDIOBJ h = o ? o->handle : NULL;
 	gdi_unlock();
 	return h;
+}
+
+WINFN(HGDIOBJ) gdi_SetEnhMetaFileBits(UINT size, const BYTE *bits)
+{
+	return metafile_from_bits(OBJ_ENHMETAFILE, size, bits);
+}
+
+/* LEAD's annotation library (ltann12n.dll) makes one at start-up. */
+WINFN(HGDIOBJ) gdi_SetMetaFileBitsEx(UINT size, const BYTE *bits)
+{
+	return metafile_from_bits(OBJ_METAFILE, size, bits);
+}
+
+/* The bits back: the size alone when buf is NULL, 0 if they don't fit. */
+WINFN(UINT) gdi_GetMetaFileBitsEx(HGDIOBJ mf, UINT size, BYTE *buf)
+{
+	gdi_lock();
+	struct gdi_obj *o = gdi_get(mf, OBJ_METAFILE);
+	UINT n = o ? o->u.emf.size : 0;
+	if (o && buf) {
+		if (size < n) n = 0;
+		else memcpy(buf, o->u.emf.bits, n);
+	}
+	gdi_unlock();
+	return n;
+}
+
+WINFN(BOOL) gdi_DeleteMetaFile(HGDIOBJ mf)
+{
+	gdi_lock();
+	struct gdi_obj *o = gdi_get(mf, OBJ_METAFILE);
+	if (o)
+		gdi_free(o);
+	gdi_unlock();
+	return o != NULL;
+}
+
+WINFN(BOOL) gdi_PlayMetaFile(HDC dc, HGDIOBJ mf)
+{
+	gdi_lock();
+	BOOL ok = gdi_get((HGDIOBJ)dc, OBJ_DC) && gdi_get(mf, OBJ_METAFILE);
+	gdi_unlock();
+	return ok;
 }
 
 WINFN(BOOL) gdi_DeleteEnhMetaFile(HGDIOBJ emf)
@@ -1510,6 +1555,10 @@ static const struct builtin_export exports[] = {
 	E(SelectPalette),
 	E(SetBkColor),
 	E(SetEnhMetaFileBits),
+	E(SetMetaFileBitsEx),
+	E(GetMetaFileBitsEx),
+	E(DeleteMetaFile),
+	E(PlayMetaFile),
 	E(SetBkMode),
 	E(SetMapMode),
 	E(SetPaletteEntries),

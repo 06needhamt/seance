@@ -11,6 +11,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "runtime/cpumask.h"
 #include "win32/codepage.h"
 #include "win32/internal.h"
 #include "win32/k32.h"
@@ -574,9 +575,39 @@ WINFN(void) k32_GetNativeSystemInfo(LPSYSTEM_INFO si)
 	k32_GetSystemInfo(si);
 }
 
+/*
+ * Whether the OS saves the AVX registers: OSXSAVE, and XCR0 with the SSE
+ * and AVX state on. Without it AVX instructions fault however the CPU
+ * reports them.
+ */
+static int os_saves_avx(const unsigned l1[4])
+{
+	unsigned lo, hi;
+
+	if (!((l1[2] >> 27) & 1))
+		return 0;
+	__asm__ volatile(".byte 0x0f, 0x01, 0xd0"	/* xgetbv */
+			 : "=a"(lo), "=d"(hi) : "c"(0));
+	(void)hi;
+	return (lo & 6) == 6;
+}
+
+/* VFW_CPU can hide extensions: see runtime/cpumask.h. */
 WINFN(BOOL) k32_IsProcessorFeaturePresent(DWORD feature)
 {
-	unsigned a, b, c, d;
+	unsigned l1[4], l7[4], ext[4];
+
+	cpu_cpuid(1, 0, l1);
+	cpu_cpuid(0, 0, l7);
+	if (l7[0] >= 7)
+		cpu_cpuid(7, 0, l7);
+	else
+		memset(l7, 0, sizeof(l7));
+	cpu_cpuid(0x80000000u, 0, ext);
+	if (ext[0] >= 0x80000001u)
+		cpu_cpuid(0x80000001u, 0, ext);
+	else
+		memset(ext, 0, sizeof(ext));
 
 	switch (feature) {
 	case PF_COMPARE_EXCHANGE_DOUBLE:
@@ -584,16 +615,19 @@ WINFN(BOOL) k32_IsProcessorFeaturePresent(DWORD feature)
 	case PF_PAE_ENABLED:
 	case PF_NX_ENABLED:
 		return TRUE;
-	case PF_MMX_INSTRUCTIONS_AVAILABLE:
-		return __builtin_cpu_supports("mmx") != 0;
-	case PF_XMMI_INSTRUCTIONS_AVAILABLE:
-		return __builtin_cpu_supports("sse") != 0;
-	case PF_XMMI64_INSTRUCTIONS_AVAILABLE:
-		return __builtin_cpu_supports("sse2") != 0;
-	case PF_SSE3_INSTRUCTIONS_AVAILABLE:
-		return __builtin_cpu_supports("sse3") != 0;
-	case PF_3DNOW_INSTRUCTIONS_AVAILABLE:
-		return __get_cpuid(0x80000001, &a, &b, &c, &d) && (d >> 31);
+	case PF_MMX_INSTRUCTIONS_AVAILABLE:	return (l1[3] >> 23) & 1;
+	case PF_XMMI_INSTRUCTIONS_AVAILABLE:	return (l1[3] >> 25) & 1;
+	case PF_XMMI64_INSTRUCTIONS_AVAILABLE:	return (l1[3] >> 26) & 1;
+	case PF_SSE3_INSTRUCTIONS_AVAILABLE:	return l1[2] & 1;
+	case PF_SSSE3_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 9) & 1;
+	case PF_SSE4_1_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 19) & 1;
+	case PF_SSE4_2_INSTRUCTIONS_AVAILABLE:	return (l1[2] >> 20) & 1;
+	case PF_AVX_INSTRUCTIONS_AVAILABLE:
+		return ((l1[2] >> 28) & 1) && os_saves_avx(l1);
+	case PF_AVX2_INSTRUCTIONS_AVAILABLE:
+		return ((l7[1] >> 5) & 1) && ((l1[2] >> 28) & 1) &&
+		       os_saves_avx(l1);
+	case PF_3DNOW_INSTRUCTIONS_AVAILABLE:	return ext[3] >> 31;
 	default:
 		return FALSE;
 	}

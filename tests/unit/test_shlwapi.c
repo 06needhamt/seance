@@ -166,6 +166,15 @@ static void test_wide(void)
 	CHECK(PathFindExtensionW(p) == p + 14);
 	CHECK(!memcmp(PathFindExtensionW(p), avi, 5 * sizeof(WCHAR)));
 	CHECK(StrStrIW(p, film) == p + 10);
+	{
+		FN(void, PathStripPathW, LPWSTR);
+		WCHAR *q = utf8_to_utf16_dup("C:\\dir\\G2M.dll");
+		PathStripPathW(q);
+		char *b = utf16_to_utf8_dup(q);
+		CHECK_STR(b, "G2M.dll");
+		free(b);
+		free(q);
+	}
 	CHECK(PathRenameExtensionW(p, dll_ext));
 	char *a = utf16_to_utf8_dup(p);
 	CHECK_STR(a, "C:\\codecs\\film.dll");
@@ -259,6 +268,23 @@ static void test_kernelbase(void)
 }
 
 /* PathCanonicalize and PathCompactPathEx (ffdshow.ax). */
+/* IsOS, by ordinal as its callers import it. */
+static void test_isos(void)
+{
+	BOOL (WINAPI *IsOS)(DWORD) = (BOOL (WINAPI *)(DWORD))mod_get_ordinal(dll, 437);
+
+	CHECK(IsOS != NULL);
+	if (!IsOS)
+		return;
+	CHECK(!IsOS(0));		/* OS_WINDOWS: 95, 98, Me */
+	CHECK(IsOS(1));			/* OS_NT */
+	CHECK(IsOS(7));			/* OS_WIN2000ORGREATER */
+	CHECK(!IsOS(0x1d));		/* OS_ANYSERVER */
+	CHECK(!IsOS(0x1e));		/* OS_WOW6432 */
+	CHECK(!IsOS(0x9999));
+	CHECK(mod_get_proc(dll, "IsOS") == (void *)IsOS);
+}
+
 static void test_canonicalize(void)
 {
 	FN(BOOL, PathCanonicalizeA, LPSTR, LPCSTR);
@@ -301,6 +327,7 @@ int main(void)
 		test_paths();
 		test_wide();
 		test_canonicalize();
+		test_isos();
 		mod_free(dll);
 	}
 	test_kernelbase();

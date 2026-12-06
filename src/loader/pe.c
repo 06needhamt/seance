@@ -281,7 +281,7 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 	memcpy(img->sections, p + sec_off, sec_len);
 
 	for (unsigned i = 0; i < img->nsections; i++) {
-		const IMAGE_SECTION_HEADER *s = &img->sections[i];
+		IMAGE_SECTION_HEADER *s = &img->sections[i];
 		char name[9];
 
 		section_name(s, name);
@@ -289,6 +289,25 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 			vfw_set_error("bad PE file: section '%s' lies outside the image",
 				      name);
 			goto fail;
+		}
+		/*
+		 * A section whose raw data the file cuts short (binkw32.dll and
+		 * Rvc32.dll lack their last section's padding): Windows maps
+		 * what the file holds and zero-fills the rest, so do the same.
+		 * One that starts past the end is still an error.
+		 */
+		if (s->SizeOfRawData && s->PointerToRawData < len &&
+		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {
+			if (!s->Misc.VirtualSize)
+				s->Misc.VirtualSize = s->SizeOfRawData;
+			s->SizeOfRawData = (DWORD)(len - s->PointerToRawData);
+			if (!img->cuts &&
+			    !(img->cuts = calloc(img->nsections, sizeof(*img->cuts)))) {
+				vfw_set_error("out of memory");
+				goto fail;
+			}
+			img->cuts[img->ncuts].from = s->VirtualAddress + s->SizeOfRawData;
+			img->cuts[img->ncuts++].to = s->VirtualAddress + section_vsize(s);
 		}
 		if (s->SizeOfRawData &&
 		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {
@@ -373,6 +392,7 @@ void pe_free(struct pe_image *img)
 	if (img->base)
 		munmap(img->base, img->map_len);
 	free(img->sections);
+	free(img->cuts);
 	free(img->file);
 	free(img);
 }
@@ -568,6 +588,22 @@ int pe_map(struct pe_image *img, unsigned flags)
 	}
 	if (!relocs) {
 		vfw_set_error("bad PE file: relocation directory out of range");
+		goto fail;
+	}
+	/*
+	 * Relocations the file cuts short (Rvc32.dll as one archive has it):
+	 * applying the rest would leave addresses pointing at the preferred
+	 * base, and the DLL would crash later, somewhere less obvious.
+	 */
+	for (unsigned i = 0; i < img->ncuts; i++) {
+		const struct pe_cut *c = &img->cuts[i];
+		if (c->from >= c->to || d->VirtualAddress >= c->to ||
+		    (uint64_t)d->VirtualAddress + d->Size <= c->from)
+			continue;
+		vfw_set_error("the file ends inside its relocations, so it "
+			      "cannot be loaded away from its preferred base "
+			      "0x%08llx (is it truncated?)",
+			      (unsigned long long)o->ImageBase);
 		goto fail;
 	}
 	if (pe_relocate(img->base, o->SizeOfImage, relocs, d->Size, delta))

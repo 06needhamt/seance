@@ -128,6 +128,8 @@ fixture(pe_runtime pe_runtime.c LIBS vfw_missing_imports kernel32)
 
 # Binds a missing import through GetProcAddress from an unpacking stub.
 fixture(pe_unpacker pe_unpacker.c LIBS kernel32)
+# The same from a read-execute second code section, as Armadillo does.
+fixture(pe_unpacker2 pe_unpacker2.c LIBS kernel32)
 
 # Finds kernel32 from DllMain's return address and walks its exports, as
 # packers do, and starts a cdecl routine as a thread.

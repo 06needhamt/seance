@@ -1,0 +1,1763 @@
+#seance-sweep 1	file	kind	id	status	psnr	kbits	fix	note
+	14_43260.dll	Real	adec	decodes	inf			decodes the sample lpcj ('lpcJ') exactly as its reference (SNR)
+	28_83260.dll	Real	adec	decoder				decodes audio only
+	3ivx.dll			not-codec				3ivx.dll: not a driver (no DriverProc export)
+	3ivxDSAudioDecoder.ax	DirectShow		not-codec				no video or audio codec
+	3ivxDSAudioEncoder.ax	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/3ivxDSAudioEncoder.ax (E_NOINTERFACE)
+	3ivxDSDecoder.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_3IV2 '3IV2': decodes 9 frames of the reference's 10; div3 'DIV3': decodes 9 frames of the reference's 10; mp43 'MP43': decodes 9 frames of the reference's 10; 3ivxVfWCodec.dll '3IV2': decodes 9 frames of the reference's 10
+	3ivxDSEncoder.ax	DirectShow	venc	encodes		987.9		decode: cannot open a unique decoder in codecs/3ivxDSEncoder.ax (CLASS_E_CLASSNOTAVAILABLE)
+	3ivxDSMediaMux.ax	DirectShow		not-codec				no video or audio codec
+	3ivxDSMediaSplitter.ax	DirectShow		not-codec				no video or audio codec
+	3ivxDSVideoDecoder.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_3IV2 '3IV2': decodes 1 frames of the reference's 10; div3 'DIV3': decodes 1 frames of the reference's 10; mp43 'MP43': decodes 1 frames of the reference's 10; 3ivxVfWCodec.dll '3IV2': no suitable DirectShow filter output format (E_FAIL)
+	3ivxDSVideoEncoder.ax	DirectShow	venc	crash				encode: none of its 7 video encoders works; with --clsid {01EF6E5C-C79B-4E3E-A320-4B57B84F1807}: crash: SIGSEGV at (nil), accessing (nil) [sp+0] 3ivxDSVideoEncoder.ax+0x2328
+	3ivxVfWCodec.dll	VfW	3IV2	round-trip	37.62	987.9		
+	420CODEC.DLL			fails				codecs/420CODEC.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	4C_HTMLRender.dll	DirectShow		fails				codecs/4C_HTMLRender.dll: no DirectShow filters or DMOs discovered
+	ACDFX.ax	DirectShow		not-codec				no video or audio codec
+	ACDV.dll	VfW	ACDV	round-trip	37.86	1946.8		
+	ADT4p8kD.dll			not-codec				ADT4p8kD.dll: not a driver (no DriverProc export)
+	ADT4p8kE.dll			not-codec				ADT4p8kE.dll: not a driver (no DriverProc export)
+	ADV601.dll	VfW	ADV1	round-trip	42.18	4750.3		
+	ADVPACK.DLL			not-codec				ADVPACK.DLL: not a driver (no DriverProc export)
+	AE_PPC.dll			not-codec				AE_PPC.dll: not a driver (no DriverProc export)
+	AIT100X.ax			fails				AIT100X.ax has no DllRegisterServer
+	AJPG.DLL	VfW	AJPG	decoder				decodes only (encode: the codec gives no output format (0x0) for this input; it may only decompress or convert); given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); dsvc.dll 'JPEG': frame 0: ICERR_ERROR; lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT)
+	AOXDXIPL.AX	VfW	YVYU	decoder				decodes only; given yvyu 'YVYU': frame 0: ICERR_INTERNAL; msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); dsvc.dll 'JPEG': the codec doesn't decompress 320x240, 24 bits, 'JPEG', image 230400 bytes (ICERR_BADFORMAT)
+	ATDgm.dll			not-codec				ATDgm.dll: not a driver (no DriverProc export)
+	ATDob.dll			not-codec				ATDob.dll: not a driver (no DriverProc export)
+	ATObDll_R.dll			not-codec				ATObDll_R.dll: not a driver (no DriverProc export)
+	ATObRes.dll			not-codec				ATObRes.dll: not a driver (no DriverProc export)
+	ATPLang.dll			not-codec				ATPLang.dll: not a driver (no DriverProc export)
+	ATPLangax.dll			not-codec				ATPLangax.dll: not a driver (no DriverProc export)
+	ATPResEng.dll			not-codec				ATPResEng.dll: not a driver (no DriverProc export)
+	ATUtl.dll			not-codec				ATUtl.dll: not a driver (no DriverProc export)
+	AVSynchronizer.dll			not-codec				AVSynchronizer.dll: not a driver (no DriverProc export)
+	Adch.dll			not-codec				Adch.dll: not a driver (no DriverProc export)
+	AlbuDBps.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from AlbuDBps.dll+0x10f2
+	AlbumUI.dll	DirectShow		fails				codecs/AlbumUI.dll: no DirectShow filters or DMOs discovered
+	Amv2Codec.dll	VfW	AMV2	round-trip	34.62	17118.3		
+	Amv2mtCodec.dll	VfW	AMM2	round-trip	34.62	16735.0		
+	AntexAPP.dll			not-codec				AntexAPP.dll: not a driver (no DriverProc export)
+	AoxUSD.dll			fails				AoxUSD.dll has no DllRegisterServer
+	Audio.dll	DMO	adec	decoder				decodes audio only
+	Auprocfx.ax	DirectShow		not-codec				no video or audio codec
+	AvidAVICodec.dll	VfW	AVRn	fails				encode: ICM_COMPRESS, frame 0: ICERR_INTERNAL
+	AxMJPGDec.dll	DMO	vdec	decodes	37.04			decodes the sample mjpg ('MJPG') close to its reference
+	AxMP4Dec.dll	DMO	vdec	decodes	65.15			decodes the sample mpeg4_DX50 ('DX50') close to its reference
+	AxisMediaViewer.dll			fails				codecs/AxisMediaViewer.dll: DllRegisterServer failed (DMO_E_INVALIDSTREAMINDEX)
+	AxisMpg4.dll	VfW	AXM4	decoder				decodes only; given mpeg4_DX50 'DX50': the codec doesn't decompress 320x240, 24 bits, 'DX50', image 230400 bytes (ICERR_BADFORMAT); DivX_ul.dll 'DX50': the codec doesn't decompress 320x240, 24 bits, 'DX50', image 460800 bytes (ICERR_BADFORMAT); kdvyv12.dll 'YV12': the codec doesn't decompress 320x240, 12 bits, 'YV12', image 115200 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12
+	BGCUTE7.dll			not-codec				BGCUTE7.dll: not a driver (no DriverProc export)
+	BHA_AIP.ax	DirectShow		not-codec				no video or audio codec
+	BHA_Color.ax	DirectShow		not-codec				no video or audio codec
+	BHA_Deint.ax	DirectShow		not-codec				no video or audio codec
+	BHA_FRConv.ax	DirectShow		not-codec				no video or audio codec
+	BHA_NoiseReduct.ax	DirectShow		not-codec				no video or audio codec
+	BHA_Stretch.ax	DirectShow	venc	fails				encode: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	BHA_VHConv.ax	DirectShow		not-codec				no video or audio codec
+	BHA_Watermark.ax	DirectShow		not-codec				no video or audio codec
+	BHA_XVDAEnc.dll	DMO	aenc	encodes		64.0		8000 Hz mono -> 8000 Hz mono, tag 0x2002; decode: codecs/BHA_XVDAEnc.dll has no audio decoder (CLASS_E_CLASSNOTAVAILABLE)
+	BHA_XVDDump.ax	DirectShow		not-codec				no video or audio codec
+	BHA_XVDVEnc.dll	DMO	venc	crash				encode: crash: SIGSEGV at BHA_XVDVEnc.dll+0x98ba, accessing 0x14 in IMediaObject::ProcessInput(0) of BHA_XVDVEnc.dll
+	BHA_YUY2.ax	DirectShow		not-codec				no video or audio codec
+	BMDCodecLib.dll	VfW	HDYC	round-trip	94.94	30720.0		
+	BT848DDI.DLL			fails				BT848DDI.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports ThunkConnect32, for thunks); only 32-bit code runs here
+	BT848DLG.DLL			fails				codecs/BT848DLG.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	BT848_16.DLL			fails				codecs/BT848_16.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	BT848_32.DLL			fails				BT848_32.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports K32Thk1632Prolog, for thunks); only 32-bit code runs here
+	BT84XCC.DLL			fails				codecs/BT84XCC.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	BTUTIL16.DLL			fails				codecs/BTUTIL16.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	BTUTIL32.DLL			fails				BTUTIL32.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports ThunkConnect32, for thunks); only 32-bit code runs here
+	BV264.dll	VfW	H264	round-trip	37.46	484.7		
+	BcNsisHelper.dll			not-codec				BcNsisHelper.dll: not a driver (no DriverProc export)
+	Binary.ISSELFREG.DLL			fails				Binary.ISSELFREG.DLL: msi.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	Binary.ProResDecoder_CustomActions.dll			fails				Binary.ProResDecoder_CustomActions.dll: msi.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	Bitmap.dll			not-codec				Bitmap.dll: not a driver (no DriverProc export)
+	CCTVLIB.DLL			fails				CCTVLIB.DLL: MPR.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	CCTVMPEGLIB.DLL			not-codec				CCTVMPEGLIB.DLL: not a driver (no DriverProc export)
+	CDBurn.dll	DirectShow		fails				codecs/CDBurn.dll: no DirectShow filters or DMOs discovered
+	CDRIP.DLL			not-codec				CDRIP.DLL: not a driver (no DriverProc export)
+	CDRip3.dll			not-codec				CDRip3.dll: not a driver (no DriverProc export)
+	CFDecode2.ax	DirectShow	vdec	decodes	47.04			decodes the sample cfhd ('CFHD') close to its reference
+	CFGMGR32.DLL			not-codec				CFGMGR32.DLL: not a driver (no DriverProc export)
+	CFHDDecoder.dll			not-codec				CFHDDecoder.dll: not a driver (no DriverProc export)
+	CLLCcodc.dll			fails				CLLCcodc.dll: the driver refused DRV_LOAD; it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	CSEUvec.dll			not-codec				CSEUvec.dll: not a driver (no DriverProc export)
+	CTL3D.DLL			fails				codecs/CTL3D.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	CUVCcodc.dll			fails				CUVCcodc.dll: the driver refused DRV_LOAD; it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	Cam16.DLL			fails				codecs/Cam16.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	Cam32.dll			fails				Cam32.dll: a Windows 9x DLL that runs through a 16-bit one (it imports ThunkConnect32, for thunks); only 32-bit code runs here
+	CamExL20.ax			fails				CamExL20.ax has no DllRegisterServer
+	CamExL20.dll			not-codec				CamExL20.dll: not a driver (no DriverProc export)
+	CamHelpr.dll	DirectShow		fails				codecs/CamHelpr.dll: no DirectShow filters or DMOs discovered
+	CamIHlp.dll			not-codec				CamIHlp.dll: not a driver (no DriverProc export)
+	CamPrevw.dll			not-codec				CamPrevw.dll: not a driver (no DriverProc export)
+	CamSvrPS.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from CamSvrPS.dll+0x10f2
+	CelpDec.dll			not-codec				CelpDec.dll: not a driver (no DriverProc export)
+	CodecCfg.dll			not-codec				CodecCfg.dll: not a driver (no DriverProc export)
+	ConferenceDLL.dll			not-codec				ConferenceDLL.dll: not a driver (no DriverProc export)
+	ConnectionTester.dll			not-codec				ConnectionTester.dll: not a driver (no DriverProc export)
+	CoreAVCDecoder.ax			fails				CoreAVCDecoder.ax: DllMain(DLL_PROCESS_ATTACH) failed
+	CtWbJpg.DLL	VfW	WP22	decodes	46.67			decodes the sample yuy2 ('YUY2') close to its reference
+	Ctl3d32.dll			not-codec				Ctl3d32.dll: not a driver (no DriverProc export)
+	DDrawShow.dll			not-codec				DDrawShow.dll: not a driver (no DriverProc export)
+	DFXAudioPlugin.dll			not-codec				DFXAudioPlugin.dll: not a driver (no DriverProc export)
+	DGDecode.dll			not-codec				DGDecode.dll: not a driver (no DriverProc export)
+	DSETUP.DLL			not-codec				DSETUP.DLL: not a driver (no DriverProc export)
+	DSETUP32.DLL			not-codec				DSETUP32.DLL: not a driver (no DriverProc export)
+	DSKernel2.dll	DirectShow		fails				codecs/DSKernel2.dll: no DirectShow filters or DMOs discovered
+	DSKernel2x.dll	DirectShow		fails				codecs/DSKernel2x.dll: no DirectShow filters or DMOs discovered
+	DSProxy.dll			not-codec				DSProxy.dll: not a driver (no DriverProc export)
+	DShowReader.dll			not-codec				DShowReader.dll: not a driver (no DriverProc export)
+	DVIDEO.DLL			fails				some codecs only open under their FOURCC; try --fourcc
+	DX4X00_Audio.ax	DirectShow	adec	decoder				decodes audio only
+	DX4X00_MPEG4.dll			not-codec				DX4X00_MPEG4.dll: not a driver (no DriverProc export)
+	DX4X00_Video.ax	DirectShow	vdec	decoder				decodes only
+	DXCHK.dll			not-codec				DXCHK.dll: not a driver (no DriverProc export)
+	DataCD.dll			not-codec				DataCD.dll: not a driver (no DriverProc export)
+	DecCtxA0.dll			not-codec				DecCtxA0.dll: not a driver (no DriverProc export)
+	DecCtxAH.dll			not-codec				DecCtxAH.dll: not a driver (no DriverProc export)
+	DecCtxV0.dll			not-codec				DecCtxV0.dll: not a driver (no DriverProc export)
+	DecCtxV1.dll			not-codec				DecCtxV1.dll: not a driver (no DriverProc export)
+	DeltaHF.dll			not-codec				DeltaHF.dll: not a driver (no DriverProc export)
+	DeltaV4.dll			not-codec				DeltaV4.dll: not a driver (no DriverProc export)
+	DesktopEnvironment.dll			not-codec				DesktopEnvironment.dll: not a driver (no DriverProc export)
+	DiracDecoder.dll			not-codec				DiracDecoder.dll: not a driver (no DriverProc export)
+	DiracEncoder.dll			not-codec				DiracEncoder.dll: not a driver (no DriverProc export)
+	DiracSplitter,1.ax	DirectShow	vdec	decoder				decodes only
+	DiracSplitter,2.ax	DirectShow	vdec	decoder				decodes only
+	DiracSplitter.ax	DirectShow	vdec	decoder				decodes only
+	Direct3DVideoOutput.dll			not-codec				Direct3DVideoOutput.dll: not a driver (no DriverProc export)
+	DirectDrawVideoOutput.dll			not-codec				DirectDrawVideoOutput.dll: not a driver (no DriverProc export)
+	DirectShowAudioDecode.dll			not-codec				DirectShowAudioDecode.dll: not a driver (no DriverProc export)
+	DirectSoundAudioOutput.dll			not-codec				DirectSoundAudioOutput.dll: not a driver (no DriverProc export)
+	DiscIdCalcDLL.dll			not-codec				DiscIdCalcDLL.dll: not a driver (no DriverProc export)
+	DivX4.dll	VfW	DVX4	round-trip	26.50	769.2		
+	DivX502.dll	VfW	DIVX	round-trip	26.50	773.1		
+	DivX505.dll	VfW	DIVX	round-trip	28.76	2307.9		
+	DivX511.dll	VfW	DIVX	fails				encode: ICM_COMPRESS, frame 0: ICERR_ERROR; it looked for divx_0409.dll, divx_xx09.dll, which aren't here (add their directory to VFW_PATH); it looked for the registry keys HKCU\Software\Borland\Locales, HKCU\Software\Borland\Delphi\Locales, which aren't set: its own software (or hardware's) may need to be installed, or the keys seeded in the registry file
+	DivX520.dll	VfW	DIVX	round-trip	28.64	2443.9		
+	DivXAACDecode.dll			not-codec				DivXAACDecode.dll: not a driver (no DriverProc export)
+	DivXASPDecode.dll			not-codec				DivXASPDecode.dll: not a driver (no DriverProc export)
+	DivXAVCDecode.dll			not-codec				DivXAVCDecode.dll: not a driver (no DriverProc export)
+	DivXColorTransform.dll			not-codec				DivXColorTransform.dll: not a driver (no DriverProc export)
+	DivXDecH264.ax	DirectShow	vdec	decodes	51.36			decodes the sample h264_H264 ('H264') close to its reference
+	DivXDeinterlaceFilter.dll			not-codec				DivXDeinterlaceFilter.dll: not a driver (no DriverProc export)
+	DivXResourceHelper.dll			fails				DivXResourceHelper.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	DivXSubDecode.dll			not-codec				DivXSubDecode.dll: not a driver (no DriverProc export)
+	DivXVfWCodec.dll			fails				DivXVfWCodec.dll: the driver refused DRV_LOAD
+	DivX_ul.dll	VfW	DIVX	round-trip	39.56	3340.0		
+	Ds40xxSDK.dll			not-codec				Ds40xxSDK.dll: not a driver (no DriverProc export)
+	DsSdk.dll			not-codec				DsSdk.dll: not a driver (no DriverProc export)
+	DvRead.dll	DirectShow		not-codec				no video or audio codec
+	DvWrite.dll	DirectShow		fails				codecs/DvWrite.dll: no DirectShow filters or DMOs discovered
+	EStream7Decoder.dll	DirectShow		not-codec				no video or audio codec
+	EStream7Encoder.dll	DirectShow	venc	fails				encode: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	Edit.dll	DirectShow		fails				codecs/Edit.dll: no DirectShow filters or DMOs discovered
+	Editorps.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from Editorps.dll+0x10f2
+	EmailValidator.dll			not-codec				EmailValidator.dll: not a driver (no DriverProc export)
+	EmzAMRNBDec.dll	DMO	adec	decoder				decodes audio only
+	EnpCodec.dll	VfW	IENP	fails				encode: ICM_COMPRESS, frame 0: ICERR_UNSUPPORTED; it looked for the registry key HKLM\Software\Insignis Technologies\REMOTEDG\DeltaHF, which isn't set: its own software (or hardware's) may need to be installed, or the key seeded in the registry file
+	Esdll.dll			not-codec				Esdll.dll: not a driver (no DriverProc export)
+	EyeStream7.dll			not-codec				EyeStream7.dll: not a driver (no DriverProc export)
+	EzdAMRWBDec.dll	DMO	adec	decoder				decodes audio only
+	FC4CD.dll			not-codec				FC4CD.dll: not a driver (no DriverProc export)
+	FLT_ffdshow.dll			not-codec				FLT_ffdshow.dll: not a driver (no DriverProc export)
+	FWGal.dll	DirectShow		fails				codecs/FWGal.dll: no DirectShow filters or DMOs discovered
+	FXSvrps.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from FXSvrps.dll+0x10f2
+	FiNetDmp.ax	DirectShow		not-codec				no video or audio codec
+	Fiext.dll			fails				codecs/Fiext.dll: DllRegisterServer failed (0x80029c4a)
+	FileMenu.dll	DirectShow		fails				codecs/FileMenu.dll: no DirectShow filters or DMOs discovered
+	FindProcDLL.dll			not-codec				FindProcDLL.dll: not a driver (no DriverProc export)
+	FlockComm.dll			not-codec				FlockComm.dll: not a driver (no DriverProc export)
+	FwColCtx.dll			not-codec				FwColCtx.dll: not a driver (no DriverProc export)
+	G2M.dll			fails				G2M.dll: Secur32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	G711.ax	DirectShow	adec	decoder				decodes audio only; given ulaw '0x0007': decodes 8192 frames of ffmpeg's 16000
+	G723AP.DLL			not-codec				G723AP.DLL: not a driver (no DriverProc export)
+	G723Dll.dll			not-codec				G723Dll.dll: not a driver (no DriverProc export)
+	G726.ax	DirectShow	adec	decoder				decodes audio only; given g726 '0x0045': crashes; crash: SIGSEGV at G726.ax+0x1ce6d, accessing 0x8 in IMemInputPin::Receive(0) of G726.ax
+	G726DLLD.dll			not-codec				G726DLLD.dll: not a driver (no DriverProc export)
+	G729ABDe.dll			not-codec				G729ABDe.dll: not a driver (no DriverProc export)
+	G729DecoderDMO.dll			fails				G729DecoderDMO.dll: ATL90.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	G72X.DLL			not-codec				G72X.DLL: not a driver (no DriverProc export)
+	GDIVideoOutput.dll			not-codec				GDIVideoOutput.dll: not a driver (no DriverProc export)
+	GLACodec.dll	ACM	Giga Link Audio	decoder				decodes audio only
+	GLCommon.dll			not-codec				GLCommon.dll: not a driver (no DriverProc export)
+	GLVCodec.dll	VfW	glcc	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT); rushdll.dll 'RuSH': the codec doesn't decompress 320x240, 16 bits, 'RuSH', image 0 bytes, 24 bytes of extra data (ICERR_BADFORMAT)
+	GRAPPLER.DLL			fails				GRAPPLER.DLL: BT848_32.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports K32Thk1632Prolog, for thunks); only 32-bit code runs here
+	GX264.dll	VfW	G264	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	GXAMP4.dll	VfW	GMP4	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	GXAVC.dll	VfW	GAVC	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); h264_H264 'H264': the codec doesn't decompress 320x240, 24 bits, 'H264', image 23
+	GXGM20.dll	VfW	GM20	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); YUV42232.DLL 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image
+	GXJPG.dll	VfW	GJPG	decodes	42.84			decodes the sample mjpg ('MJPG') close to its reference
+	GameComCtrl.dll			not-codec				GameComCtrl.dll: not a driver (no DriverProc export)
+	GeoCodec.dll	VfW	GEOV	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	GeoCodec_ReadOnly.dll	VfW	GEOV	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	GeoImageEnhance.dll			not-codec				GeoImageEnhance.dll: not a driver (no DriverProc export)
+	H264Vfw.dll	VfW	N264	encodes	8.38	46080.0		encodes, but its own decoder gives nothing like the input back (8.4 dB)
+	H264VidDecode.dll			not-codec				H264VidDecode.dll: not a driver (no DriverProc export)
+	H264VidEncode.dll			not-codec				H264VidEncode.dll: not a driver (no DriverProc export)
+	HBPlaySDK.dll			not-codec				HBPlaySDK.dll: not a driver (no DriverProc export)
+	HCNetSDK.dll			fails				HCNetSDK.dll: hpr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	HHActiveX.dll	DirectShow		fails				codecs/HHActiveX.dll: no DirectShow filters or DMOs discovered
+	HIKM4DEC.dll			not-codec				HIKM4DEC.dll: not a driver (no DriverProc export)
+	HVideoStretch.dll	DirectShow		not-codec				no video or audio codec
+	HWCodecLoader.dll			not-codec				HWCodecLoader.dll: not a driver (no DriverProc export)
+	HikDataDump.ax	DirectShow		not-codec				no video or audio codec
+	HikDecoder.ax	DirectShow		not-codec				no video or audio codec
+	HikFileSource.ax	DirectShow		not-codec				no video or audio codec
+	HikFileSplitter.ax	DirectShow		not-codec				no video or audio codec
+	HikG722Dec.ax			fails				HikG722Dec.ax: G722ADEC.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	HikH264Dec.ax			fails				HikH264Dec.ax: H264VDEC.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	HikPlayM4.dll			not-codec				HikPlayM4.dll: not a driver (no DriverProc export)
+	HikSource.ax			fails				HikSource.ax: HCNetSDK.dll: hpr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	Hydxisp.ax	DirectShow		not-codec				no video or audio codec
+	ICMYUY2.DLL	VfW	Y411	decodes	29.18			decodes the sample yuy2 ('YUY2') close to its reference
+	IGDI.dll			not-codec				codecs/IGDI.dll: not a PE file: too short
+	IJL15.DLL			not-codec				IJL15.DLL: not a driver (no DriverProc export)
+	IKernel.dll	DirectShow		fails				codecs/IKernel.dll: no DirectShow filters or DMOs discovered
+	ILog.dll			fails				codecs/ILog.dll: DllRegisterServer failed (0x80070002)
+	IScript.dll			fails				codecs/IScript.dll: DllRegisterServer failed (0x80070002)
+	ImageResize.dll			not-codec				ImageResize.dll: not a driver (no DriverProc export)
+	ImageSequence.dll			not-codec				ImageSequence.dll: not a driver (no DriverProc export)
+	InstHelper.dll			fails				InstHelper.dll: IMM32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	InstallOptions.dll			not-codec				InstallOptions.dll: not a driver (no DriverProc export)
+	InstallOptionsEx.dll			not-codec				InstallOptionsEx.dll: not a driver (no DriverProc export)
+	IntelHWCodec.dll			not-codec				IntelHWCodec.dll: not a driver (no DriverProc export)
+	Interop.MSHelpServices.dll			fails				Interop.MSHelpServices.dll: mscoree.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	IvOvlay.dll			not-codec				IvOvlay.dll: not a driver (no DriverProc export)
+	Iyvu9_32.dll	VfW	YVU9	round-trip	15.80	17280.0		
+	KGV1-VFW.dll	VfW	KGV1	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT)
+	KHASFRecorder.dll			not-codec				KHASFRecorder.dll: not a driver (no DriverProc export)
+	KHCS.DLL	VfW	KHCS	decoder				decodes only (encode: the codec gives no output format (0x0) for this input; it may only decompress or convert); given dsvc.dll 'JPEG': 13.7 dB; lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT); rushdll.dll 'RuSH': the codec doesn't decompress 320x240, 16 bits, 'RuSH', image 0 bytes, 24 bytes of extra data (ICERR_BADFORMAT)
+	KHM4.dll	VfW	KHM4	decoder				decodes only (encode: the codec gives no output format (0x0) for this input; it may only decompress or convert); given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); kdvyv12.dll 'YV12': the codec doesn't decompress 320x240, 12 bits, 'YV12', image 115200 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT); rushdll.dll 'RuSH': the codec doesn'
+	KSCLOCKF.AX			fails				KSCLOCKF.AX has no DllRegisterServer
+	KSDATA.AX			fails				KSDATA.AX has no DllRegisterServer
+	KSINTERF.AX			fails				KSINTERF.AX has no DllRegisterServer
+	KSPROXY.AX			fails				KSPROXY.AX has no DllRegisterServer
+	KSTVTUNE.AX			fails				KSTVTUNE.AX has no DllRegisterServer
+	KSUSER.DLL			not-codec				KSUSER.DLL: not a driver (no DriverProc export)
+	KSVPINTF.AX			fails				KSVPINTF.AX has no DllRegisterServer
+	KSWDMCAP.AX			fails				KSWDMCAP.AX has no DllRegisterServer
+	KSXBAR.AX			fails				KSXBAR.AX has no DllRegisterServer
+	KillProcDLL.dll			not-codec				KillProcDLL.dll: not a driver (no DriverProc export)
+	KillProcess.dll			not-codec				KillProcess.dll: not a driver (no DriverProc export)
+	LAOLMWiz.dll			not-codec				LAOLMWiz.dll: not a driver (no DriverProc export)
+	LAlbumDB.dll			not-codec				LAlbumDB.dll: not a driver (no DriverProc export)
+	LAlbumUI.dll			not-codec				LAlbumUI.dll: not a driver (no DriverProc export)
+	LCDBurn.dll			not-codec				LCDBurn.dll: not a driver (no DriverProc export)
+	LCMW2.dll			not-codec				LCMW2.dll: not a driver (no DriverProc export)
+	LCODCCMW2E.dll	DirectShow	venc vdec	round-trip	19.27	833.4		
+	LCODCCMW3.dll	DirectShow	venc vdec	round-trip	17.78	836.2		
+	LCODCCMW3x.dll	DirectShow	venc vdec	round-trip	17.78	835.4		
+	LCODCJ2K2.dll	DirectShow	venc vdec	round-trip	17.86	834.1		
+	LCODCJ2K2x.dll	DirectShow	venc vdec	round-trip	17.86	834.4		
+	LCamCpl.dll			not-codec				LCamCpl.dll: not a driver (no DriverProc export)
+	LCamWzrd.dll			not-codec				LCamWzrd.dll: not a driver (no DriverProc export)
+	LCodc26d2.dll	DirectShow	venc vdec	round-trip	19.02	2068.9		
+	LCodc26d2x.dll	DirectShow	venc vdec	round-trip	19.02	1845.1		
+	LCodc26x2.dll	VfW	L263	encodes	6.15	1899.1		encodes, but no decoder here reads it back (decode auto gives 6.1 dB)
+	LCodc26x2x.dll	VfW	L263	encodes	6.13	1697.7		encodes, but no decoder here reads it back (decode auto gives 6.1 dB)
+	LCodcCMP.dll	VfW	LEAD	round-trip	32.28	1227.3		
+	LCodcCMP2.dll	VfW	LEAD	round-trip	17.69	1606.4		
+	LCodcCMP2x.dll	VfW	LEAD	round-trip	17.69	1607.7		
+	LCodcScr2.dll			fails				some codecs only open under their FOURCC; try --fourcc
+	LCodcScr2x.dll			fails				some codecs only open under their FOURCC; try --fourcc
+	LDECAAC.dll	DirectShow	adec	decoder				decodes audio only
+	LDECAACx.dll	DirectShow	adec	decoder				decodes audio only
+	LDECSCR.dll	DirectShow	vdec	decoder				decodes only
+	LDECSCR2.dll	DirectShow	vdec	decoder				decodes only
+	LDECSCR2x.dll	DirectShow	vdec	decoder				decodes only
+	LDecAMR.dll	DirectShow	adec	decoder				decodes audio only
+	LDecAMRx.dll	DirectShow	adec	decoder				decodes audio only
+	LDecH2643.dll	DirectShow	vdec	decoder				decodes only; given h264_H264 'H264': cannot open a unique decoder in codecs/LDecH2643.dll (VFW_E_DUPLICATE_NAME); h264_X264 'X264': 19.0 dB; h264_AVC1 'AVC1': cannot open a unique decoder in codecs/LDecH2643.dll (VFW_E_DUPLICATE_NAME); BV264.dll 'H264': cannot open a unique decoder in scr
+	LDecH2643x.dll	DirectShow	vdec	decoder				decodes only; given h264_H264 'H264': cannot open a unique decoder in codecs/LDecH2643x.dll (VFW_E_DUPLICATE_NAME); h264_X264 'X264': 19.0 dB; h264_AVC1 'AVC1': cannot open a unique decoder in codecs/LDecH2643x.dll (VFW_E_DUPLICATE_NAME); BV264.dll 'H264': cannot open a unique decoder in s
+	LDecMpg22.dll	DirectShow	vdec	decoder				decodes only; given mpg2 'MPG2': cannot open a unique decoder in codecs/LDecMpg22.dll (0x80040154)
+	LDecMpg22x.dll	DirectShow	vdec	decoder				decodes only; given mpg2 'MPG2': cannot open a unique decoder in codecs/LDecMpg22x.dll (0x80040154)
+	LDecMpg42.dll	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': 20.0 dB; mpeg4_DIVX 'DIVX': 20.0 dB; mpeg4_DX50 'DX50': 20.0 dB; mpeg4_MP4S 'MP4S': 20.0 dB
+	LDecMpg42x.dll	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': 20.0 dB; mpeg4_DIVX 'DIVX': 20.0 dB; mpeg4_DX50 'DX50': 20.0 dB; mpeg4_MP4S 'MP4S': 20.0 dB
+	LDecRle.dll	DirectShow	vdec	decoder				decodes only
+	LDecRlex.dll	DirectShow	vdec	decoder				decodes only
+	LDecSPDIF.dll	DirectShow	adec	decoder				decodes audio only; given ac3 '0x2000': codecs/LDecSPDIF.dll has no audio decoder (0x80040154)
+	LDecSPDIFx.dll	DirectShow	adec	decoder				decodes audio only; given ac3 '0x2000': codecs/LDecSPDIFx.dll has no audio decoder (0x80040154)
+	LDecTheora.dll	DirectShow	vdec	decoder				decodes only
+	LDecTheorax.dll	DirectShow	vdec	decoder				decodes only
+	LDecVP8.dll	DirectShow	vdec	decoder				decodes only; given vp80 'VP80': cannot open a unique decoder in codecs/LDecVP8.dll (0x80040154)
+	LDecVP8x.dll	DirectShow	vdec	decoder				decodes only; given vp80 'VP80': cannot open a unique decoder in codecs/LDecVP8x.dll (0x80040154)
+	LDecVorbis.dll	DirectShow	adec	decoder				decodes audio only
+	LDecVorbisx.dll	DirectShow	adec	decoder				decodes audio only
+	LEADCtrlsRegVSToolbox.dll			not-codec				LEADCtrlsRegVSToolbox.dll: not a driver (no DriverProc export)
+	LENCSCR2.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LENCSCR2.dll (E_FAIL)
+	LENCSCR2x.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LENCSCR2x.dll (E_FAIL)
+	LEdit.dll			not-codec				LEdit.dll: not a driver (no DriverProc export)
+	LEditor.dll			not-codec				LEditor.dll: not a driver (no DriverProc export)
+	LEncAAC.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAAC.dll (0x80040154)
+	LEncAACKrn.dll			not-codec				LEncAACKrn.dll: not a driver (no DriverProc export)
+	LEncAACKrnx.dll			not-codec				LEncAACKrnx.dll: not a driver (no DriverProc export)
+	LEncAACx.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAACx.dll (0x80040154)
+	LEncAC3.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAC3.dll (0x80040154)
+	LEncAC3Krn.dll			not-codec				LEncAC3Krn.dll: not a driver (no DriverProc export)
+	LEncAC3Krnx.dll			not-codec				LEncAC3Krnx.dll: not a driver (no DriverProc export)
+	LEncAC3x.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAC3x.dll (0x80040154)
+	LEncAMR.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAMR.dll (0x80040154)
+	LEncAMRx.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/LEncAMRx.dll (0x80040154)
+	LEncH2644.dll	DirectShow	venc	encodes	5.74	238.9	--clsid {E2B7DF52-38C5-11D5-91F6-00104BDB8FF9}	encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	LEncH2644x.dll	DirectShow	venc	encodes	5.74	207.6	--clsid {E2B7DF52-38C5-11D5-91F6-00104BDB8FF9}	encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	LEncMPG42.dll	DirectShow	venc	encodes	5.83	989.1		encodes, but no decoder here reads it back (decode auto gives 5.8 dB)
+	LEncMPG42x.dll	DirectShow	venc	encodes	5.83	991.9		encodes, but no decoder here reads it back (decode auto gives 5.8 dB)
+	LEncMpg23.dll	DirectShow	venc	encodes	6.06	4128.9		encodes, but no decoder here reads it back (decode auto gives 6.1 dB)
+	LEncMpg23x.dll	DirectShow	venc	encodes	5.93	3939.9		encodes, but no decoder here reads it back (decode auto gives 5.9 dB)
+	LEncTheora.dll	DirectShow	venc	encodes	5.75	466.1		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	LEncTheorax.dll	DirectShow	venc	encodes	5.75	466.1		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	LEncVP8.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LEncVP8.dll (0x80040154); it looked for the registry keys HKCU\Software\LEAD Technologies, Inc.\DShow\Codecs\LEncVP8, which aren't set: its own software (or hardware's) may need to be installed, or the keys seeded in the registry file
+	LEncVP8x.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LEncVP8x.dll (0x80040154); it looked for the registry keys HKCU\Software\LEAD Technologies, Inc.\DShow\Codecs\LEncVP8, which aren't set: its own software (or hardware's) may need to be installed, or the keys seeded in the registry file
+	LEncVorbis.dll	DirectShow	aenc	encodes		42.0		8000 Hz mono -> 8000 Hz mono, tag 0x564c; decode: codecs/LEncVorbis.dll has no audio decoder (CLASS_E_CLASSNOTAVAILABLE)
+	LEncVorbisx.dll	DirectShow	aenc	encodes		42.0		8000 Hz mono -> 8000 Hz mono, tag 0x564c; decode: codecs/LEncVorbisx.dll has no audio decoder (CLASS_E_CLASSNOTAVAILABLE)
+	LFCMP12n.DLL			not-codec				LFCMP12n.DLL: not a driver (no DriverProc export)
+	LFWGal.dll			not-codec				LFWGal.dll: not a driver (no DriverProc export)
+	LFWSetDl.dll			not-codec				LFWSetDl.dll: not a driver (no DriverProc export)
+	LFcmp11n.dll			not-codec				LFcmp11n.dll: not a driver (no DriverProc export)
+	LFileMen.dll			not-codec				LFileMen.dll: not a driver (no DriverProc export)
+	LFwUpg.dll			not-codec				LFwUpg.dll: not a driver (no DriverProc export)
+	LISStart.dll			not-codec				LISStart.dll: not a driver (no DriverProc export)
+	LLVMComp.dll			not-codec				LLVMComp.dll: not a driver (no DriverProc export)
+	LLVMMail.dll			not-codec				LLVMMail.dll: not a driver (no DriverProc export)
+	LLaunch.dll			not-codec				LLaunch.dll: not a driver (no DriverProc export)
+	LLogTray.dll			not-codec				LLogTray.dll: not a driver (no DriverProc export)
+	LMACalBk.dll	DirectShow		not-codec				no video or audio codec
+	LMACalBkx.dll	DirectShow		not-codec				no video or audio codec
+	LMAChrs.dll	DirectShow		not-codec				no video or audio codec
+	LMAChrsx.dll	DirectShow		not-codec				no video or audio codec
+	LMAConv.dll	DirectShow		not-codec				no video or audio codec
+	LMAConvx.dll	DirectShow		not-codec				no video or audio codec
+	LMADet2.dll	DirectShow		not-codec				no video or audio codec
+	LMADet2x.dll	DirectShow		not-codec				no video or audio codec
+	LMAEcho.dll	DirectShow		not-codec				no video or audio codec
+	LMAEchox.dll	DirectShow		not-codec				no video or audio codec
+	LMAFlng.dll	DirectShow		not-codec				no video or audio codec
+	LMAFlngx.dll	DirectShow		not-codec				no video or audio codec
+	LMAMixer.dll	DirectShow		not-codec				no video or audio codec
+	LMAMixerx.dll	DirectShow		not-codec				no video or audio codec
+	LMAMpgCnv.dll	DirectShow		not-codec				no video or audio codec
+	LMAMpgCnvx.dll	DirectShow		not-codec				no video or audio codec
+	LMAPhase.dll	DirectShow		not-codec				no video or audio codec
+	LMAPhasex.dll	DirectShow		not-codec				no video or audio codec
+	LMAVUMeter.dll	DirectShow		not-codec				no video or audio codec
+	LMAVUMeterx.dll	DirectShow		not-codec				no video or audio codec
+	LMAVol.dll	DirectShow		not-codec				no video or audio codec
+	LMAVolx.dll	DirectShow		not-codec				no video or audio codec
+	LMDVRSink.dll	DirectShow		not-codec				no video or audio codec
+	LMDVRSinkx.dll	DirectShow		not-codec				no video or audio codec
+	LMDVRSource.dll	DirectShow		not-codec				no video or audio codec
+	LMDVRSourcex.dll	DirectShow		not-codec				no video or audio codec
+	LMFLVDmx.dll	DirectShow		not-codec				no video or audio codec
+	LMFLVDmxx.dll	DirectShow		not-codec				no video or audio codec
+	LMFLVMux.dll	DirectShow		not-codec				no video or audio codec
+	LMFLVMuxx.dll	DirectShow		not-codec				no video or audio codec
+	LMISODmx.dll	DirectShow		not-codec				no video or audio codec
+	LMISODmxx.dll	DirectShow		not-codec				no video or audio codec
+	LMISOMux.dll	DirectShow		not-codec				no video or audio codec
+	LMISOMuxx.dll	DirectShow		not-codec				no video or audio codec
+	LMJ2K2.dll			not-codec				LMJ2K2.dll: not a driver (no DriverProc export)
+	LMMMSSnk.dll	DirectShow		not-codec				no video or audio codec
+	LMMMSSnkx.dll			fails				LMMMSSnkx.dll: WMVCore.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	LMMetaInfo.dll	DirectShow		fails				codecs/LMMetaInfo.dll: no DirectShow filters or DMOs discovered
+	LMMetaInfox.dll	DirectShow		fails				codecs/LMMetaInfox.dll: no DirectShow filters or DMOs discovered
+	LMMkvDmx.dll	DirectShow		not-codec				no video or audio codec
+	LMMkvDmxx.dll	DirectShow		not-codec				no video or audio codec
+	LMMkvMux.dll	DirectShow		not-codec				no video or audio codec
+	LMMkvMuxx.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg1Mx2.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg1Mx2x.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg2Mx2.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg2Mx2x.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg2MxT.dll	DirectShow		not-codec				no video or audio codec
+	LMMpg2MxTx.dll	DirectShow		not-codec				no video or audio codec
+	LMMpgDmxP.dll	DirectShow		not-codec				no video or audio codec
+	LMMpgDmxPx.dll	DirectShow		not-codec				no video or audio codec
+	LMMpgDmxT.dll	DirectShow		not-codec				no video or audio codec
+	LMMpgDmxTx.dll	DirectShow		not-codec				no video or audio codec
+	LMMxfDmx.dll	DirectShow		not-codec				no video or audio codec
+	LMMxfDmxx.dll	DirectShow		not-codec				no video or audio codec
+	LMMxfMux.dll	DirectShow		not-codec				no video or audio codec
+	LMMxfMuxx.dll	DirectShow		not-codec				no video or audio codec
+	LMNetCon2.dll	DirectShow		fails				codecs/LMNetCon2.dll: no DirectShow filters or DMOs discovered
+	LMNetCon2x.dll	DirectShow		fails				codecs/LMNetCon2x.dll: no DirectShow filters or DMOs discovered
+	LMNetDmx2.dll	DirectShow		not-codec				no video or audio codec
+	LMNetDmx2x.dll	DirectShow		not-codec				no video or audio codec
+	LMNetMux2.dll	DirectShow		not-codec				no video or audio codec
+	LMNetMux2x.dll	DirectShow		not-codec				no video or audio codec
+	LMNetSnk2.dll	DirectShow		not-codec				no video or audio codec
+	LMNetSnk2x.dll	DirectShow		not-codec				no video or audio codec
+	LMNetSrc2.dll	DirectShow		not-codec				no video or audio codec
+	LMNetSrc2x.dll	DirectShow		not-codec				no video or audio codec
+	LMOggMux.dll	DirectShow		not-codec				no video or audio codec
+	LMOggMuxx.dll	DirectShow		not-codec				no video or audio codec
+	LMOggSpl.dll	DirectShow		not-codec				no video or audio codec
+	LMOggSplx.dll	DirectShow		not-codec				no video or audio codec
+	LMRTSPSrc.DLL	DirectShow		not-codec				no video or audio codec
+	LMRTSPSrcx.DLL	DirectShow		not-codec				no video or audio codec
+	LMScrCap2.dll	DirectShow		not-codec				no video or audio codec
+	LMScrCap2x.dll	DirectShow		not-codec				no video or audio codec
+	LMSsfWrt.dll			fails				LMSsfWrt.dll: WINHTTP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	LMSsfWrtx.dll			fails				LMSsfWrtx.dll: WINHTTP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	LMUDPSnk.dll	DirectShow		not-codec				no video or audio codec
+	LMUDPSnkx.dll	DirectShow		not-codec				no video or audio codec
+	LMUDPSrc.dll	DirectShow		not-codec				no video or audio codec
+	LMUDPSrcx.dll	DirectShow		not-codec				no video or audio codec
+	LMVAdd.dll	DirectShow		not-codec				no video or audio codec
+	LMVAddx.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoCont.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoContx.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoInt.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoIntx.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoLvl.dll	DirectShow		not-codec				no video or audio codec
+	LMVAutoLvlx.dll	DirectShow		not-codec				no video or audio codec
+	LMVCalBk2.dll	DirectShow		not-codec				no video or audio codec
+	LMVCalBk2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVClr.dll	DirectShow		not-codec				no video or audio codec
+	LMVClrRp.dll	DirectShow		not-codec				no video or audio codec
+	LMVClrRpx.dll	DirectShow		not-codec				no video or audio codec
+	LMVClrx.dll	DirectShow		not-codec				no video or audio codec
+	LMVCrop2.dll	DirectShow		not-codec				no video or audio codec
+	LMVCrop2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVDblck.dll	DirectShow		not-codec				no video or audio codec
+	LMVDblckx.dll	DirectShow		not-codec				no video or audio codec
+	LMVDeitr2.dll	DirectShow		not-codec				no video or audio codec
+	LMVDeitr2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVDynRateCtrl.dll	DirectShow		not-codec				no video or audio codec
+	LMVDynRateCtrlx.dll	DirectShow		not-codec				no video or audio codec
+	LMVEdgEnh.dll	DirectShow		not-codec				no video or audio codec
+	LMVEdgEnhx.dll	DirectShow		not-codec				no video or audio codec
+	LMVEmbs.dll	DirectShow		not-codec				no video or audio codec
+	LMVEmbsx.dll	DirectShow		not-codec				no video or audio codec
+	LMVFramCtrl2.dll	DirectShow		not-codec				no video or audio codec
+	LMVFramCtrl2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVGamma.dll	DirectShow		not-codec				no video or audio codec
+	LMVGammax.dll	DirectShow		not-codec				no video or audio codec
+	LMVHstg2.dll	DirectShow		not-codec				no video or audio codec
+	LMVHstg2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVIOvLy2.dll	DirectShow		not-codec				no video or audio codec
+	LMVIOvLy2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVMiscFX.dll	DirectShow		not-codec				no video or audio codec
+	LMVMiscFXx.dll	DirectShow		not-codec				no video or audio codec
+	LMVMosc.dll	DirectShow		not-codec				no video or audio codec
+	LMVMoscx.dll	DirectShow		not-codec				no video or audio codec
+	LMVMtnDet2.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LMVMtnDet2.dll (E_FAIL)
+	LMVMtnDet2x.dll	DirectShow	venc	fails				encode: cannot open encoder in codecs/LMVMtnDet2x.dll (E_FAIL)
+	LMVMtnFX.dll	DirectShow		not-codec				no video or audio codec
+	LMVMtnFXx.dll	DirectShow		not-codec				no video or audio codec
+	LMVRGBxf.dll	DirectShow	vdec	decoder				decodes only
+	LMVRGBxfx.dll	DirectShow	vdec	decoder				decodes only
+	LMVRot2.dll	DirectShow		not-codec				no video or audio codec
+	LMVRot2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVRsz2.dll	DirectShow		not-codec				no video or audio codec
+	LMVRsz2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVStabilize.dll	DirectShow		not-codec				no video or audio codec
+	LMVStabilizex.dll	DirectShow		not-codec				no video or audio codec
+	LMVSubMix.dll	DirectShow		not-codec				no video or audio codec
+	LMVSubMixx.dll	DirectShow		not-codec				no video or audio codec
+	LMVTOvly2.dll	DirectShow		not-codec				no video or audio codec
+	LMVTOvly2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVUsMsk2.dll	DirectShow		not-codec				no video or audio codec
+	LMVUsMsk2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVVOvLy2.dll	DirectShow		not-codec				no video or audio codec
+	LMVVOvLy2x.dll	DirectShow		not-codec				no video or audio codec
+	LMVYUVxf.dll	DirectShow	vdec	decoder				decodes only; given v210 'v210': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); y41p 'Y41P': 17.2 dB
+	LMVYUVxfx.dll	DirectShow	vdec	decoder				decodes only; given v210 'v210': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); y41p 'Y41P': 17.2 dB
+	LMWMReader.dll	DirectShow		not-codec				no video or audio codec
+	LMWMReaderx.dll			fails				LMWMReaderx.dll: WMVCore.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	LManifestEngine.dll			not-codec				LManifestEngine.dll: not a driver (no DriverProc export)
+	LMsgLnch.dll			not-codec				LMsgLnch.dll: not a driver (no DriverProc export)
+	LNamesp2.dll			not-codec				LNamesp2.dll: not a driver (no DriverProc export)
+	LQCPipe.dll			not-codec				LQCPipe.dll: not a driver (no DriverProc export)
+	LQCUI2.dll			not-codec				LQCUI2.dll: not a driver (no DriverProc export)
+	LQCWebCo.dll			not-codec				LQCWebCo.dll: not a driver (no DriverProc export)
+	LQCaptur.dll			not-codec				LQCaptur.dll: not a driver (no DriverProc export)
+	LQSGal.dll			not-codec				LQSGal.dll: not a driver (no DriverProc export)
+	LQSSpLf.dll			not-codec				LQSSpLf.dll: not a driver (no DriverProc export)
+	LQSend.dll			not-codec				LQSend.dll: not a driver (no DriverProc export)
+	LQSync.dll			not-codec				LQSync.dll: not a driver (no DriverProc export)
+	LRXYV12.DLL	VfW	LRX2	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); kdvyv12.dll 'YV12': the codec doesn't decompress 320x240, 12 bits, 'YV12', image 115200 bytes (ICERR_BADFORMAT)
+	LRadar.dll			not-codec				LRadar.dll: not a driver (no DriverProc export)
+	LRadarContainer.dll			not-codec				LRadarContainer.dll: not a driver (no DriverProc export)
+	LRoxioTarget.dll			not-codec				LRoxioTarget.dll: not a driver (no DriverProc export)
+	LTDIS12n.dll			not-codec				LTDIS12n.dll: not a driver (no DriverProc export)
+	LTDVDBrn2.dll	DirectShow		fails				codecs/LTDVDBrn2.dll: no DirectShow filters or DMOs discovered
+	LTDVDBrn2x.dll	DirectShow		fails				codecs/LTDVDBrn2x.dll: no DirectShow filters or DMOs discovered
+	LTDvdWrt2.dll	DirectShow		not-codec				no video or audio codec
+	LTDvdWrt2x.dll	DirectShow		not-codec				no video or audio codec
+	LTSCR12n.DLL			not-codec				LTSCR12n.DLL: not a driver (no DriverProc export)
+	LTStlImgRd2.dll	DirectShow		not-codec				no video or audio codec
+	LTStlImgRd2x.dll	DirectShow		not-codec				no video or audio codec
+	LTStlImgWrt2.dll	DirectShow		not-codec				no video or audio codec
+	LTStlImgWrt2x.dll	DirectShow		not-codec				no video or audio codec
+	LTdis11n.dll			not-codec				LTdis11n.dll: not a driver (no DriverProc export)
+	LTfil11n.dll			not-codec				LTfil11n.dll: not a driver (no DriverProc export)
+	LTkrn11n.dll			not-codec				LTkrn11n.dll: not a driver (no DriverProc export)
+	LToCam.dll			not-codec				LToCam.dll: not a driver (no DriverProc export)
+	LTranscoderAAC.dll	DirectShow		not-codec				no video or audio codec
+	LTranscoderAACx.dll	DirectShow		not-codec				no video or audio codec
+	LTranscoderH264.dll	DirectShow		not-codec				no video or audio codec
+	LTranscoderH264x.dll	DirectShow		not-codec				no video or audio codec
+	LTroblAg.dll			not-codec				LTroblAg.dll: not a driver (no DriverProc export)
+	LTwvc11n.dll			not-codec				LTwvc11n.dll: not a driver (no DriverProc export)
+	LVMComp.dll	DirectShow		fails				codecs/LVMComp.dll: no DirectShow filters or DMOs discovered
+	LVMMail.dll	DirectShow		fails				codecs/LVMMail.dll: no DirectShow filters or DMOs discovered
+	LVMail.dll			not-codec				LVMail.dll: not a driver (no DriverProc export)
+	LVTag.dll	DirectShow		fails				codecs/LVTag.dll: no DirectShow filters or DMOs discovered
+	LVUI2.dll	DirectShow		fails				codecs/LVUI2.dll: no DirectShow filters or DMOs discovered
+	LVUI2RC.dll			not-codec				LVUI2RC.dll: not a driver (no DriverProc export)
+	LWASpLf.dll			not-codec				LWASpLf.dll: not a driver (no DriverProc export)
+	LWaveChe.dll			not-codec				LWaveChe.dll: not a driver (no DriverProc export)
+	LZOcodec.dll	VfW	LZOC	round-trip	inf	21040.2		
+	LangDLL.dll			not-codec				LangDLL.dll: not a driver (no DriverProc export)
+	LegitLibM.dll			not-codec				LegitLibM.dll: not a driver (no DriverProc export)
+	Lqcsup.dll			not-codec				Lqcsup.dll: not a driver (no DriverProc export)
+	LrxTextOV.ax	DirectShow		not-codec				no video or audio codec
+	LtDicRd2.dll	DirectShow		not-codec				no video or audio codec
+	LtDicRd2x.dll	DirectShow		not-codec				no video or audio codec
+	LtDicWrt2.dll	DirectShow		not-codec				no video or audio codec
+	LtDicWrt2x.dll	DirectShow		not-codec				no video or audio codec
+	LtLicAct175u.dll			fails				LtLicAct175u.dll: IMM32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	Ltwvc12n.dll			not-codec				Ltwvc12n.dll: not a driver (no DriverProc export)
+	Lvkrn12n.dll			not-codec				Lvkrn12n.dll: not a driver (no DriverProc export)
+	M211_I2C.DLL			fails				M211_I2C.DLL: BT848_32.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports K32Thk1632Prolog, for thunks); only 32-bit code runs here
+	M3JP2K322.dll	VfW	MJ2C	crash				encode: unimplemented function USER32.dll!BringWindowToTop called from M3JP2K322.dll+0x8bb96
+	M4TCodec.dll	VfW	IMP4	fails				encode: ICM_COMPRESS, frame 0: ICERR_UNSUPPORTED
+	MACDec.dll			not-codec				MACDec.dll: not a driver (no DriverProc export)
+	MACDll.dll			not-codec				MACDll.dll: not a driver (no DriverProc export)
+	METER.DLL			fails				codecs/METER.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	MFC42D.DLL			fails				MFC42D.DLL: MSVCRTD.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MFC42U.DLL	DirectShow		fails				codecs/MFC42U.DLL: no DirectShow filters or DMOs discovered
+	MFC71CHS.DLL			not-codec				MFC71CHS.DLL: not a driver (no DriverProc export)
+	MFC71CHT.DLL			not-codec				MFC71CHT.DLL: not a driver (no DriverProc export)
+	MFC71DEU.DLL			not-codec				MFC71DEU.DLL: not a driver (no DriverProc export)
+	MFC71ENU.DLL			not-codec				MFC71ENU.DLL: not a driver (no DriverProc export)
+	MFC71ESP.DLL			not-codec				MFC71ESP.DLL: not a driver (no DriverProc export)
+	MFC71ITA.DLL			not-codec				MFC71ITA.DLL: not a driver (no DriverProc export)
+	MFC71JPN.DLL			not-codec				MFC71JPN.DLL: not a driver (no DriverProc export)
+	MFC71KOR.DLL			not-codec				MFC71KOR.DLL: not a driver (no DriverProc export)
+	MFC71u.dll			not-codec				MFC71u.dll: not a driver (no DriverProc export)
+	MJVideoDecoder.ax	DirectShow	vdec	decoder				decodes only
+	MJVideoEncoder.ax	DirectShow	venc	encodes	5.73	248.8		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	MLZCodec.dll	VfW	MVLZ	round-trip	75.02	28915.4		
+	MMIJPG32.dll			not-codec				MMIJPG32.dll: not a driver (no DriverProc export)
+	MP3SurroundDecode.dll			not-codec				MP3SurroundDecode.dll: not a driver (no DriverProc export)
+	MP4Codec.dll			not-codec				MP4Codec.dll: not a driver (no DriverProc export)
+	MP4Splitter.ax	DirectShow		not-codec				no video or audio codec
+	MPAudioPlugIn.dll			fails				codecs/MPAudioPlugIn.dll: DllRegisterServer failed (0x80040154)
+	MPCVideoDec.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': the DirectShow filter gave no frames for the 10 it was given; mpeg4_DIVX 'DIVX': the DirectShow filter gave no frames for the 10 it was given; mpeg4_DX50 'DX50': the DirectShow filter gave no frames for the 10 it was given; flv1 'FLV1': the DirectShow filter gave no frames for the 10 it was given
+	MPEG4V.DLL	VfW	3RVC	crash				encode: crash: SIGSEGV at 0x5660d402, accessing 0x30 [sp+0x3c] MPEG4V.DLL+0x220a1
+	MPG4San.dll	VfW	SAN3	round-trip	40.83	3093.7		
+	MPGLibDecode.dll			not-codec				MPGLibDecode.dll: not a driver (no DriverProc export)
+	MPVideoPlugIn.dll			fails				codecs/MPVideoPlugIn.dll: DllRegisterServer failed (0x80040154)
+	MQAV.dll			fails				MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQAVSingle.dll			fails				MQAVSingle.dll: MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQChat.dll			fails				MQChat.dll: MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQComm.dll			not-codec				MQComm.dll: not a driver (no DriverProc export)
+	MQData.dll			not-codec				MQData.dll: not a driver (no DriverProc export)
+	MQFace.dll			not-codec				MQFace.dll: not a driver (no DriverProc export)
+	MQMusicPlayer.dll			fails				MQMusicPlayer.dll: MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQPlayer.dll			fails				MQPlayer.dll: MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQPlug.dll			not-codec				MQPlug.dll: not a driver (no DriverProc export)
+	MQRelayFtp.dll			not-codec				MQRelayFtp.dll: not a driver (no DriverProc export)
+	MQSkin.dll			not-codec				MQSkin.dll: not a driver (no DriverProc export)
+	MQStockRoom.dll			fails				MQStockRoom.dll: MQAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MQUI.dll			not-codec				MQUI.dll: not a driver (no DriverProc export)
+	MQUpload.dll			not-codec				MQUpload.dll: not a driver (no DriverProc export)
+	MSDNTB.DLL			fails				codecs/MSDNTB.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	MSVBVM60.DLL	DirectShow		fails				codecs/MSVBVM60.DLL: no DirectShow filters or DMOs discovered
+	MSVCIRT.DLL			not-codec				MSVCIRT.DLL: not a driver (no DriverProc export)
+	MSVCP60.DLL			not-codec				MSVCP60.DLL: not a driver (no DriverProc export)
+	MSVCR71,1.dll			not-codec				MSVCR71,1.dll: not a driver (no DriverProc export)
+	MSVCRT20.DLL			not-codec				MSVCRT20.DLL: not a driver (no DriverProc export)
+	MSVCRT40.DLL			not-codec				MSVCRT40.DLL: not a driver (no DriverProc export)
+	MScam_bb.dll			fails				MScam_bb.dll: mssetup.dll: LZ32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	MV3.dll	VfW	MV30	round-trip	13.20	2640.8		
+	MVCodec.dll	VfW	MVDV	round-trip	36.12	2715.6		
+	MWWIN.DLL			fails				codecs/MWWIN.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	MZP4_DEC.DLL			not-codec				MZP4_DEC.DLL: not a driver (no DriverProc export)
+	MatroskaSplitter,1.ax	DirectShow		not-codec				no video or audio codec
+	MatroskaSplitter,2.ax	DirectShow		not-codec				no video or audio codec
+	Mfc42loc.dll			not-codec				Mfc42loc.dll: not a driver (no DriverProc export)
+	Microsoft.Expression.Encoder.EEScreen.Codec.dll	DMO	vdec	decoder				decodes only
+	MimicICM.dll			fails				MimicICM.dll: the driver refused DRV_LOAD
+	MonkeySource.ax	DirectShow		not-codec				no video or audio codec
+	Movwpy2.dll			fails				codecs/Movwpy2.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	Mp4Audio.ax	DirectShow		not-codec				no video or audio codec
+	Mp4Src.ax	DirectShow		not-codec				no video or audio codec
+	Mp4Video.ax	DirectShow		not-codec				no video or audio codec
+	Mpeg2Decoder.ax	DirectShow	vdec	decoder				decodes only
+	Mpeg2Parser.ax	DirectShow		not-codec				no video or audio codec
+	MpgLib.DLL			not-codec				MpgLib.DLL: not a driver (no DriverProc export)
+	MsgLnch.dll	DirectShow		fails				codecs/MsgLnch.dll: no DirectShow filters or DMOs discovered
+	Msstdfmt.dll	DirectShow		fails				codecs/Msstdfmt.dll: no DirectShow filters or DMOs discovered
+	MultiCodec.dll	VfW	INMC	fails				encode: ICM_COMPRESS, frame 0: ICERR_UNSUPPORTED; it looked for d3dx9_30.dll, LTDIS90N.dll, LTFIL90N.DLL, LTKRN90N.dll, which aren't here (add their directory to VFW_PATH); it looked for the registry keys HKLM\Software\Insignis Technologies\REMOTEDG\ImageLib, HKLM\Software\Insignis Technologies\REMOTEDG\DeltaHF, which aren't set: its own software (or hardware's) may need to be installed, or the keys seed
+	MultiDecoder.dll			not-codec				MultiDecoder.dll: not a driver (no DriverProc export)
+	Mvicod32.dll			fails				some codecs only open under their FOURCC; try --fourcc
+	MyFlashZip0.ax	VfW	MFZ0	round-trip	75.02	26685.8		
+	NDParser.ax	DirectShow		not-codec				no video or audio codec
+	NPSWF32.dll			fails				NPSWF32.dll: mscms.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	NUVISION.AX	VfW	NTN1	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	NUVYUV.DLL	VfW	YUY2	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	Namespc2.dll	DirectShow		fails				codecs/Namespc2.dll: no DirectShow filters or DMOs discovered
+	NeQTDec.ax	DirectShow	vdec adec	decoder				decodes only; given dsvc.dll 'JPEG': cannot open a unique decoder in codecs/NeQTDec.ax (E_FAIL); ir41_32.ax 'IV41': cannot open a unique decoder in codecs/NeQTDec.ax (E_FAIL)
+	NetClient.dll			not-codec				NetClient.dll: not a driver (no DriverProc export)
+	NewTek_SpeedHQ_Codec.dll	VfW	SHQ2	round-trip	42.10	5098.6		
+	NuB2.dll	VfW	NUB1	round-trip	36.17	320.4		
+	OLCAUDIO.DLL			fails				OLCAUDIO.DLL: OLCMOVIE.DLL: codecs/Rvc32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	OLCCOM.DLL			not-codec				OLCCOM.DLL: not a driver (no DriverProc export)
+	OLCMCC.DLL			fails				OLCMCC.DLL: OLCMOVIE.DLL: codecs/Rvc32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	OLCMOVIE.DLL			fails				OLCMOVIE.DLL: codecs/Rvc32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	OLEAUT32.DLL			fails				codecs/OLEAUT32.DLL: DllRegisterServer failed (0x80070002)
+	OLEPRO32.DLL			fails				codecs/OLEPRO32.DLL: DllRegisterServer failed (0x80070002)
+	OLMFCNV.DLL			not-codec				OLMFCNV.DLL: not a driver (no DriverProc export)
+	OPLIBCAM.DLL			not-codec				OPLIBCAM.DLL: not a driver (no DriverProc export)
+	OlmInet.dll			not-codec				OlmInet.dll: not a driver (no DriverProc export)
+	OpenGLVideoOutput.dll			fails				OpenGLVideoOutput.dll: OPENGL32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	OpenJP3D.dll			not-codec				OpenJP3D.dll: not a driver (no DriverProc export)
+	OptimFROG.dll			not-codec				OptimFROG.dll: not a driver (no DriverProc export)
+	OsVerifier.dll			not-codec				OsVerifier.dll: not a driver (no DriverProc export)
+	PCloser.dll			not-codec				PCloser.dll: not a driver (no DriverProc export)
+	PROGRESS.DLL			not-codec				PROGRESS.DLL: not a driver (no DriverProc export)
+	PSI_V Decoder.dll	DirectShow	vdec	decoder				decodes only
+	PVEZW32D.DLL			not-codec				PVEZW32D.DLL: not a driver (no DriverProc export)
+	PlayAV.dll			fails				PlayAV.dll: AVICAP32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	PlayCtrl.dll			not-codec				PlayCtrl.dll: not a driver (no DriverProc export)
+	PteVideo.dll	VfW	PTEV	encodes	5.71	1.6		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	Q263.ax	DirectShow		not-codec				no video or audio codec
+	Q264.ax	DirectShow	vdec	decoder				decodes only
+	QAAC.ax	DirectShow	adec	decoder				decodes audio only
+	QCImage.dll	DirectShow		fails				codecs/QCImage.dll: no DirectShow filters or DMOs discovered
+	QCPipe.dll	DirectShow		fails				codecs/QCPipe.dll: no DirectShow filters or DMOs discovered
+	QCSUP.DLL	DirectShow		fails				codecs/QCSUP.DLL: no DirectShow filters or DMOs discovered
+	QCUI2.dll			not-codec				QCUI2.dll: not a driver (no DriverProc export)
+	QCWebCOM.dll	DirectShow		fails				codecs/QCWebCOM.dll: no DirectShow filters or DMOs discovered
+	QCapture.dll	DirectShow		fails				codecs/QCapture.dll: no DirectShow filters or DMOs discovered
+	QIVG.ax	DirectShow	vdec	decoder				decodes only
+	QMP4.ax	DirectShow	vdec	decoder				decodes only
+	QMXPG.ax	DirectShow	vdec	decoder				decodes only
+	QSGal.dll	DirectShow		fails				codecs/QSGal.dll: no DirectShow filters or DMOs discovered
+	QSPub.dll	DirectShow		fails				codecs/QSPub.dll: no DirectShow filters or DMOs discovered
+	QSSpLf.dll			fails				codecs/QSSpLf.dll: DllRegisterServer failed (0x80070002)
+	QSendDB.dll	DirectShow		fails				codecs/QSendDB.dll: no DirectShow filters or DMOs discovered
+	QSendPS.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from QSendPS.dll+0x10f2
+	QTOControl.dll	DirectShow		fails				codecs/QTOControl.dll: no DirectShow filters or DMOs discovered
+	QTOLibrary.dll	DirectShow		fails				codecs/QTOLibrary.dll: no DirectShow filters or DMOs discovered
+	QVG3.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_DX50 'DX50': 10.5 dB; DivX_ul.dll 'DX50': 8.4 dB
+	QVivoTek.ax			fails				QVivoTek.ax: DataBroker.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	QXPG_Lib-static.dll			not-codec				QXPG_Lib-static.dll: not a driver (no DriverProc export)
+	QtCore4.dll			not-codec				QtCore4.dll: not a driver (no DriverProc export)
+	QtGui4.dll			fails				QtGui4.dll: IMM32.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	QtNetwork4.dll			not-codec				QtNetwork4.dll: not a driver (no DriverProc export)
+	QtXml4.dll			not-codec				QtXml4.dll: not a driver (no DriverProc export)
+	QuickTime.dll			not-codec				QuickTime.dll: not a driver (no DriverProc export)
+	QuickTimeAudioSupportLocalized.dll			not-codec				QuickTimeAudioSupportLocalized.dll: not a driver (no DriverProc export)
+	QuickTimeAuthoringLocalized.dll			not-codec				QuickTimeAuthoringLocalized.dll: not a driver (no DriverProc export)
+	QuickTimeLocalized.dll			not-codec				QuickTimeLocalized.dll: not a driver (no DriverProc export)
+	QuickTimeStreamingLocalized.dll			not-codec				QuickTimeStreamingLocalized.dll: not a driver (no DriverProc export)
+	QuickTimeWebHelper.dll			not-codec				QuickTimeWebHelper.dll: not a driver (no DriverProc export)
+	QuickTimeWebHelperLocalized.dll			not-codec				QuickTimeWebHelperLocalized.dll: not a driver (no DriverProc export)
+	R3DSource.dll			not-codec				R3DSource.dll: not a driver (no DriverProc export)
+	RLAPEDec.ax	DirectShow		not-codec				no video or audio codec
+	RTMPDumpHelper.dll			not-codec				RTMPDumpHelper.dll: not a driver (no DriverProc export)
+	RVCHDEC.DLL			not-codec				RVCHDEC.DLL: not a driver (no DriverProc export)
+	Radar.dll	DirectShow		fails				codecs/Radar.dll: no DirectShow filters or DMOs discovered
+	Raw2RGB.DLL			not-codec				Raw2RGB.DLL: not a driver (no DriverProc export)
+	Raw2XGA9.dll			not-codec				Raw2XGA9.dll: not a driver (no DriverProc export)
+	Rawsnap.dll			not-codec				Rawsnap.dll: not a driver (no DriverProc export)
+	ReColCtx.dll			not-codec				ReColCtx.dll: not a driver (no DriverProc export)
+	RealMediaSplitter.ax	DirectShow	vdec adec	decoder				decodes only; given rv20 'RV20': unknown error
+	Rududu.dll	VfW	RUD0	round-trip	38.59	1603.5		
+	Rvc32.dll			fails				codecs/Rvc32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	S504_13M.DLL			not-codec				S504_13M.DLL: not a driver (no DriverProc export)
+	S504_13P.DLL			not-codec				S504_13P.DLL: not a driver (no DriverProc export)
+	SCCodec.dll	VfW	venc vdec	fails				the codec did not answer ICM_GETINFO (ICERR_OK)
+	SDL.dll			not-codec				SDL.dll: not a driver (no DriverProc export)
+	SDL_mixer.dll			not-codec				SDL_mixer.dll: not a driver (no DriverProc export)
+	SDeltaWlt.dll			not-codec				SDeltaWlt.dll: not a driver (no DriverProc export)
+	SETUPAPI.DLL			fails				SETUPAPI.DLL: LZ32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	SETUPHLP.dll			not-codec				SETUPHLP.dll: not a driver (no DriverProc export)
+	SImageLib.dll			not-codec				SImageLib.dll: not a driver (no DriverProc export)
+	SLINet.dll			not-codec				SLINet.dll: not a driver (no DriverProc export)
+	SN4Codec.dll	VfW	SN40	round-trip	12.32	62770.4		decoded as BGR24: its own choice of output gives nothing like the input
+	SRVC.dll	VfW	SRVC	encodes	5.72	48.4		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	SSADecode.dll			not-codec				SSADecode.dll: not a driver (no DriverProc export)
+	SamsungVfWCodec.dll			fails				SamsungVfWCodec.dll: the driver refused DRV_LOAD
+	Secumax.dll			not-codec				Secumax.dll: not a driver (no DriverProc export)
+	Setup.dll			not-codec				codecs/Setup.dll: not a PE file: too short
+	ShellUtilities.dll			not-codec				ShellUtilities.dll: not a driver (no DriverProc export)
+	ShutdownAllow.dll			not-codec				ShutdownAllow.dll: not a driver (no DriverProc export)
+	Sif1_vfw.dll	VfW	SIF1	round-trip	34.63	332.8		
+	StartMenu.dll			not-codec				StartMenu.dll: not a driver (no DriverProc export)
+	StreamProcess_Dll.dll			not-codec				StreamProcess_Dll.dll: not a driver (no DriverProc export)
+	StreamTransClient.dll			fails				StreamTransClient.dll: hpr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	System.dll			not-codec				System.dll: not a driver (no DriverProc export)
+	SystemTransform.dll			not-codec				SystemTransform.dll: not a driver (no DriverProc export)
+	TDWSIPXN.dll			not-codec				TDWSIPXN.dll: not a driver (no DriverProc export)
+	TDWSSPXN.dll			not-codec				TDWSSPXN.dll: not a driver (no DriverProc export)
+	TJPEGCodec.dll	VfW	TJPG	encodes	9.71	23040.0		encodes, but no decoder here reads it back (decode auto gives 9.7 dB)
+	TSD.DLL			fails				codecs/TSD.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	TelenorCom.dll			fails				codecs/TelenorCom.dll: DllRegisterServer failed (0x80040154)
+	TextDecode.dll			not-codec				TextDecode.dll: not a driver (no DriverProc export)
+	ToCam.dll	DirectShow		fails				codecs/ToCam.dll: no DirectShow filters or DMOs discovered
+	TomsMoComp_ff.dll			not-codec				TomsMoComp_ff.dll: not a driver (no DriverProc export)
+	TroublAg.dll	DirectShow		fails				codecs/TroublAg.dll: no DirectShow filters or DMOs discovered
+	TxsH263.dll	VfW	T263	round-trip	17.92	339.9		decodes at 352x288; measured on its top-left 320x240
+	TypeLib.dll			not-codec				TypeLib.dll: not a driver (no DriverProc export)
+	UAC.dll			not-codec				UAC.dll: not a driver (no DriverProc export)
+	UB1394.dll			not-codec				UB1394.dll: not a driver (no DriverProc export)
+	UB1394DH.dll			not-codec				UB1394DH.dll: not a driver (no DriverProc export)
+	UserInfo.dll			not-codec				UserInfo.dll: not a driver (no DriverProc export)
+	V1301API.DLL			not-codec				V1301API.DLL: not a driver (no DriverProc export)
+	V1301AVI.AX	DirectShow		not-codec				no video or audio codec
+	V1301CTL.DLL			not-codec				V1301CTL.DLL: not a driver (no DriverProc export)
+	V1301Cap.dll			not-codec				V1301Cap.dll: not a driver (no DriverProc export)
+	V1301DEC.DLL	VfW	VQJM	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	V1301DEP.DLL			not-codec				V1301DEP.DLL: not a driver (no DriverProc export)
+	V1301DEx.ax			fails				V1301DEx.ax has no DllRegisterServer
+	V1301DnL.dll			not-codec				V1301DnL.dll: not a driver (no DriverProc export)
+	V1301GRA.DLL			not-codec				V1301GRA.DLL: not a driver (no DriverProc export)
+	V1301IF.DLL			not-codec				V1301IF.DLL: not a driver (no DriverProc export)
+	V1301JPG.DLL			not-codec				V1301JPG.DLL: not a driver (no DriverProc export)
+	V1301Raw.dll			not-codec				V1301Raw.dll: not a driver (no DriverProc export)
+	V1301STI.DLL			fails				V1301STI.DLL has no DllRegisterServer
+	V1301UI.DLL			not-codec				V1301UI.DLL: not a driver (no DriverProc export)
+	V1301Vex.dll			fails				V1301Vex.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	VDODEC32.dll			not-codec				VDODEC32.dll: not a driver (no DriverProc export)
+	VFCodec.dll	VfW	VIFP	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	VFWWDM32.DLL			fails				some codecs only open under their FOURCC; try --fourcc
+	VMail.dll	DirectShow		fails				codecs/VMail.dll: no DirectShow filters or DMOs discovered
+	VQ680API.dll			not-codec				VQ680API.dll: not a driver (no DriverProc export)
+	VQ680AVI.ax	DirectShow		not-codec				no video or audio codec
+	VQ680CTL.dll			not-codec				VQ680CTL.dll: not a driver (no DriverProc export)
+	VQ680Cap.dll			not-codec				VQ680Cap.dll: not a driver (no DriverProc export)
+	VQ680DEC.dll	VfW	VQJP	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	VQ680DEP.dll			not-codec				VQ680DEP.dll: not a driver (no DriverProc export)
+	VQ680DEx.ax			fails				VQ680DEx.ax has no DllRegisterServer
+	VQ680DLD.dll			not-codec				VQ680DLD.dll: not a driver (no DriverProc export)
+	VQ680DnL.dll			not-codec				VQ680DnL.dll: not a driver (no DriverProc export)
+	VQ680GRA.dll			not-codec				VQ680GRA.dll: not a driver (no DriverProc export)
+	VQ680IF.DLL			not-codec				VQ680IF.DLL: not a driver (no DriverProc export)
+	VQ680Mnu.dll			fails				VQ680Mnu.dll: wiashext.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	VQ680STI.DLL			fails				VQ680STI.DLL has no DllRegisterServer
+	VQ680Sna.dll			not-codec				VQ680Sna.dll: not a driver (no DriverProc export)
+	VQ680Txt.ax	DirectShow		not-codec				no video or audio codec
+	VQ680UI.dll			not-codec				VQ680UI.dll: not a driver (no DriverProc export)
+	VQ680Vex.dll			fails				VQ680Vex.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	VQ680WIA.dll			fails				VQ680WIA.dll: wiaservc.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	VQdecode.dll	VfW	VQC1	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	VSFilter.dll	DirectShow	venc	crash				encode: none of its 2 video encoders works; with --clsid {93A22E7A-5091-45EF-BA61-6DA26156A5D0}: crash: unhandled exception 0xE06D7363 at VSFilter.dll+0x9754a
+	VTZ32.DLL	VfW	VDTZ	round-trip	49.16	30720.0		
+	VerintMpg4.dll	VfW	VRM4	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	VfmAmx.ax			fails				codecs/VfmAmx.ax: DllRegisterServer failed (E_FAIL)
+	VgmAudioDecX.ax	DirectShow	adec	decoder				decodes audio only
+	VgmSplt.ax	DirectShow		not-codec				no video or audio codec
+	ViVD2.dll	VfW	GXVE	round-trip	36.40	669.0		
+	Video.dll			not-codec				Video.dll: not a driver (no DriverProc export)
+	VideoDVD.dll			not-codec				VideoDVD.dll: not a driver (no DriverProc export)
+	VideoInet.dll			not-codec				VideoInet.dll: not a driver (no DriverProc export)
+	VideoOp.dll	DirectShow		fails				codecs/VideoOp.dll: no DirectShow filters or DMOs discovered
+	Vorbis.dll			not-codec				Vorbis.dll: not a driver (no DriverProc export)
+	W95INF16.DLL			fails				codecs/W95INF16.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	W95INF32.DLL			fails				W95INF32.DLL: a Windows 9x DLL that runs through a 16-bit one (it imports ThunkConnect32, for thunks); only 32-bit code runs here
+	WASpLf.dll			fails				codecs/WASpLf.dll: DllRegisterServer failed (0x80070002)
+	WAVLOR2.DLL	VfW	ADV1	decoder				decodes only; given ADV601.dll 'ADV1': 16.8 dB; msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT); rushdll.dll 'RuSH': the codec doesn't decompress 320x240, 16 bits, 'RuSH', image 0 bytes, 24 bytes of extra data (ICERR_BADFORMA
+	WCMV.dll	VfW	WCMV	round-trip	75.02	32261.0		
+	WEvCodec.dll	VfW	STWE	fails				encode: ICM_COMPRESS, frame 0: ICERR_UNSUPPORTED
+	WINASPI.DLL			fails				codecs/WINASPI.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	WINMPEG.DLL			fails				codecs/WINMPEG.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	WISE0001.DLL			fails				WISE0001.DLL: MPR.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	WInstHlp.dll			fails				WInstHlp.dll: Msi.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	WMALFXGFXDSP.dll	DirectShow		fails				codecs/WMALFXGFXDSP.dll: no DirectShow filters or DMOs discovered
+	WMVADVE.DLL	DirectShow		fails				codecs/WMVADVE.DLL: no DirectShow filters or DMOs discovered
+	WNASPI32.DLL			not-codec				WNASPI32.DLL: not a driver (no DriverProc export)
+	WPDB.DLL			fails				codecs/WPDB.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	WPNLS.DLL			fails				codecs/WPNLS.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	WPSG32.dll	VfW	WPSG	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	WPUTIL.DLL			fails				codecs/WPUTIL.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	WSFragile_RGB.dll			not-codec				WSFragile_RGB.dll: not a driver (no DriverProc export)
+	WSFragile_YUV.dll			not-codec				WSFragile_YUV.dll: not a driver (no DriverProc export)
+	WaWv.dll	VfW	WAWV	round-trip	36.73	401.5		
+	WavCWAIP.dll	VfW	wavc	round-trip	31.02	511.7		
+	WavLor.dll	VfW	ADV1	decoder				decodes only; given ADV601.dll 'ADV1': 16.8 dB; msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT); rushdll.dll 'RuSH': the codec doesn't decompress 320x240, 16 bits, 'RuSH', image 0 bytes, 24 bytes of extra data (ICERR_BADFORMA
+	WaveT2.dll	VfW	WVT2	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); kdvyv12.dll 'YV12': the codec doesn't decompress 320x240, 12 bits, 'YV12', image 115200 bytes (ICERR_BADFORMAT)
+	Wb9967.dll	VfW	WP22	decoder				decodes only; given yuy2 'YUY2': 17.1 dB
+	WltCodec.dll	VfW	CFWL	fails				encode: ICM_COMPRESS, frame 0: ICERR_UNSUPPORTED
+	WltEng.dll			not-codec				WltEng.dll: not a driver (no DriverProc export)
+	WltEngA.dll			not-codec				WltEngA.dll: not a driver (no DriverProc export)
+	WltEngB.dll			not-codec				WltEngB.dll: not a driver (no DriverProc export)
+	WltEngC.dll			not-codec				WltEngC.dll: not a driver (no DriverProc export)
+	WltEngD.dll			not-codec				WltEngD.dll: not a driver (no DriverProc export)
+	WltEngV4A.dll			not-codec				WltEngV4A.dll: not a driver (no DriverProc export)
+	WltEngV4B.dll			not-codec				WltEngV4B.dll: not a driver (no DriverProc export)
+	WltEngV4C.dll			not-codec				WltEngV4C.dll: not a driver (no DriverProc export)
+	WltEngV4D.dll			not-codec				WltEngV4D.dll: not a driver (no DriverProc export)
+	XPCVAVI.DLL			fails				codecs/XPCVAVI.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	YUV42232.DLL	VfW	UYVY	round-trip	40.77	30720.0		
+	Yuvnf2qc.dll			not-codec				Yuvnf2qc.dll: not a driver (no DriverProc export)
+	Zlib.dll			not-codec				Zlib.dll: not a driver (no DriverProc export)
+	_ISUser.dll			not-codec				_ISUser.dll: not a driver (no DriverProc export)
+	_IsRes.dll			not-codec				_IsRes.dll: not a driver (no DriverProc export)
+	_SETUP.DLL			fails				codecs/_SETUP.DLL: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	_adC59C.dll			fails				_adC59C.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	_arvic.dll	VfW	ARVI	round-trip	29.98	11400.3		
+	_ispmres.dll			not-codec				_ispmres.dll: not a driver (no DriverProc export)
+	_isusres.dll			not-codec				_isusres.dll: not a driver (no DriverProc export)
+	aac_parser.ax	DirectShow		not-codec				no video or audio codec
+	aacff.dll			not-codec				aacff.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	aasc32.dll	VfW	AASC	round-trip	75.02	61440.8		
+	abcAVI.dll	DirectShow		fails				codecs/abcAVI.dll: no DirectShow filters or DMOs discovered
+	abcAVIIT.dll	DirectShow		fails				codecs/abcAVIIT.dll: no DirectShow filters or DMOs discovered
+	ac3filter.ax	DirectShow	adec	decoder				decodes audio only; given ac3 '0x2000': 6.0 dB
+	acelpdec.ax	DirectShow	adec	decoder				decodes audio only
+	acodec.dll			not-codec				acodec.dll: not a driver (no DriverProc export)
+	adpcm.dll			not-codec				adpcm.dll: not a driver (no DriverProc export)
+	akrip32.dll			not-codec				akrip32.dll: not a driver (no DriverProc export)
+	almsvc.dll			fails				codecs/almsvc.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	amrn.dll			not-codec				amrn.dll: a Helix audio decoder, which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	amrw.dll			not-codec				amrw.dll: a Helix audio decoder, which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	arithyuv.dll	VfW	RTLL	round-trip	inf	13463.1		
+	aslcodec_dshow.dll	DirectShow	venc	encodes	6.35	10811.8		encodes, but no decoder here reads it back (decode auto gives 6.3 dB)
+	aslcodec_vfw.dll	VfW	ASLC	round-trip	28.53	10811.8		
+	asusasv1.dll	VfW	ASV1	decodes	46.02			decodes the sample asv1 ('ASV1') close to its reference
+	asusasv2.ax	DirectShow		not-codec				no video or audio codec
+	asusasv2.dll	VfW	ASV2	decodes	51.82			decodes the sample asv2 ('ASV2') close to its reference
+	asusasvd.dll	VfW	ASV1	decodes	46.02			decodes the sample asv1 ('ASV1') close to its reference
+	ativcr1.dll			fails				codecs/ativcr1.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	ativcr2.dll	VfW	VCR2	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	atiyuv12.dll	VfW	YV12	decodes	52.16			decodes what kdvyv12.dll made ('YV12') close to how its own decoder does
+	atiyuvt.dll			fails				codecs/atiyuvt.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	atiyvu9.dll	VfW	YVU9	round-trip	15.80	17280.0		
+	atl.dll	DirectShow		fails				codecs/atl.dll: no DirectShow filters or DMOs discovered
+	atl71.dll			not-codec				atl71.dll: not a driver (no DriverProc export)
+	atl90.dll			not-codec				atl90.dll: not a driver (no DriverProc export)
+	atrc.dll	Real	adec	decoder				decodes audio only
+	atrc3260.dll	Real	adec	decoder				decodes audio only
+	audcvtn.dll			not-codec				audcvtn.dll: not a driver (no DriverProc export)
+	audiodev.dll	DirectShow		fails				codecs/audiodev.dll: no DirectShow filters or DMOs discovered
+	audp3260.dll			not-codec				audp3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	audplin.dll			not-codec				audplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	auth3260.dll			not-codec				auth3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	authmgr.dll			not-codec				authmgr.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	avcodec-51.dll			not-codec				avcodec-51.dll: not a driver (no DriverProc export)
+	avcodec-53.dll			not-codec				avcodec-53.dll: not a driver (no DriverProc export)
+	avcodec.dll			not-codec				avcodec.dll: not a driver (no DriverProc export)
+	avformat-53.dll			not-codec				avformat-53.dll: not a driver (no DriverProc export)
+	avhal32.dll			not-codec				avhal32.dll: not a driver (no DriverProc export)
+	avi2ac3filter.ax	DirectShow	adec	decoder				decodes audio only; given ac3 '0x2000': the DirectShow filter takes no PCM output for AC-3 (0x2000), 2 channels, 44100 Hz, 192 kb/s (VFW_E_TYPE_NOT_ACCEPTED)
+	avi_pass.ax	DirectShow		not-codec				no video or audio codec
+	avi_renderer.ax	DirectShow		not-codec				no video or audio codec
+	avimszh.dll	VfW	MSZH	round-trip	75.02	55798.6		
+	avipr.dll			fails				avipr.dll: SHSMP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	avisplitter,1.ax	DirectShow		not-codec				no video or audio codec
+	avisplitter,2.ax	DirectShow		not-codec				no video or audio codec
+	aviwrap.dll	ACM	WRPR codec	decoder				decodes audio only
+	avizlib.dll	VfW	ZLIB	round-trip	75.02	34314.8		
+	avutil-49.dll			not-codec				avutil-49.dll: not a driver (no DriverProc export)
+	avutil-51.dll			not-codec				avutil-51.dll: not a driver (no DriverProc export)
+	avwin.dll			fails				codecs/avwin.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	avwin32.dll			not-codec				avwin32.dll: not a driver (no DriverProc export)
+	axaacdec.dll	DMO	adec	decoder				decodes audio only
+	axvlc.dll			fails				codecs/axvlc.dll: DllRegisterServer failed (DMO_E_INVALIDSTREAMINDEX)
+	basc3260.dll			not-codec				basc3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	bass.dll			crash				  (no GUI: answering OK)
+	basswma.dll			crash				  (no GUI: answering OK)
+	bhiv32DT.dll			not-codec				bhiv32DT.dll: not a driver (no DriverProc export)
+	binkw32.dll			fails				codecs/binkw32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	blackbox.dll			fails				blackbox.dll: WINTRUST.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	blox.dll	VfW	BLOX	round-trip	33.98	2295.9		
+	bw10.dll	VfW	BW10	fails				encode: ICM_COMPRESS, frame 0: ICERR_DONTDRAW
+	camcodec.dll	VfW	CSCD	round-trip	75.02	37103.5		
+	camfc.dll	VfW	XJPG	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); h263 'H263': the codec doesn't decompress 352x288, 24 bits, 'H263', image 304128 
+	capavi32.dll	VfW	CAPA	round-trip	inf	6.0		
+	capicom.dll			fails				capicom.dll: MSSIGN32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	ccutimage.dll			not-codec				ccutimage.dll: not a driver (no DriverProc export)
+	cddareader.ax	DirectShow		not-codec				no video or audio codec
+	cdv5codc.dll			fails				cdv5codc.dll: the driver refused DRV_LOAD; it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	cdvccodc.dll			fails				cdvccodc.dll: the driver refused DRV_LOAD; it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	cdvhcodc.dll			fails				cdvhcodc.dll: the driver refused DRV_LOAD; it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	cdxareader.ax	DirectShow		not-codec				no video or audio codec
+	cewmdm.dll	DirectShow		fails				codecs/cewmdm.dll: no DirectShow filters or DMOs discovered
+	cfdecode.ax	DirectShow	vdec	decoder				decodes only; given cfhd 'CFHD': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED)
+	cfencode.ax			fails				cfencode.ax: DllMain(DLL_PROCESS_ATTACH) failed
+	cfhdenc2.ax			fails				cfhdenc2.ax: DllMain(DLL_PROCESS_ATTACH) failed
+	cgndvido.dll			not-codec				cgndvido.dll: not a driver (no DriverProc export)
+	cinevf2w.dll	VfW	CFHD	fails				encode: ICM_COMPRESS_BEGIN: ICERR_ERROR
+	cinevfw.dll			fails				cinevfw.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	cinevfw3.dll	VfW	CFHD	fails				encode: ICM_COMPRESS_BEGIN: ICERR_ERROR
+	clbascauth.dll			not-codec				clbascauth.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	clbcatq.dll	DirectShow		fails				codecs/clbcatq.dll: no DirectShow filters or DMOs discovered
+	client.dll			not-codec				client.dll: not a driver (no DriverProc export)
+	clnavx.ax	DirectShow		not-codec				no video or audio codec
+	clntxres.dll			not-codec				clntxres.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	clrvidcc.dll			not-codec				clrvidcc.dll: not a driver (no DriverProc export)
+	clrviddc.dll			not-codec				clrviddc.dll: not a driver (no DriverProc export)
+	clrviddd.dll	VfW	UCOD	decoder				decodes only
+	clvsd.ax	DirectShow	vdec	decoder				decodes only
+	cokr3260.dll			not-codec				cokr3260.dll: not a driver (no DriverProc export)
+	colorcvt.dll			not-codec				colorcvt.dll: not a driver (no DriverProc export)
+	concentr.dll			not-codec				concentr.dll: not a driver (no DriverProc export)
+	cont3260.dll			not-codec				cont3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	cook.dll	Real	adec	decoder				decodes audio only
+	cook3260.dll	Real	adec	decoder				decodes audio only
+	cpuinf32.dll			not-codec				cpuinf32.dll: not a driver (no DriverProc export)
+	csDShowcodc.dll	DirectShow	venc vdec	fails				encode: cannot open encoder in codecs/csDShowcodc.dll (E_FAIL); it looked for PAVEDIUS.DLL, which isn't here (add its directory to VFW_PATH)
+	csccdvc.dll	VfW	CDVC	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); YUV42232.DLL 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT)
+	csccdvcx.dll	VfW	CDVC	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); YUV42232.DLL 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT)
+	cscdvsd.dll	VfW	DVSD	fails				encode: ICM_COMPRESS_BEGIN: ICERR_BADFORMAT (and ICM_COMPRESS_QUERY: ICERR_BADFORMAT); it looked for the registry keys HKCU\Software\CANOPUS\SoftEngine\cseDV, HKCU\Software\Canopus\SoftEngine\cscCDVC, HKLM\Software\Canopus\cdvccodc\codec, which aren't set: its own software (or hardware's) may need to be installed, or the keys seeded in the registry file; the codec begins with no input at this size, but t
+	cseHQa.dll			not-codec				cseHQa.dll: not a driver (no DriverProc export)
+	csedv.dll			not-codec				csedv.dll: not a driver (no DriverProc export)
+	csedvh.dll			not-codec				csedvh.dll: not a driver (no DriverProc export)
+	csellc.dll			not-codec				csellc.dll: not a driver (no DriverProc export)
+	csmx.dll	VfW	CSMX	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	csthread.dll			not-codec				csthread.dll: not a driver (no DriverProc export)
+	ctor.dll			fails				codecs/ctor.dll: DllRegisterServer failed (0x80070002)
+	cudhlpn.dll			not-codec				cudhlpn.dll: not a driver (no DriverProc export)
+	cvpcdvc.dll			fails				cvpcdvc.dll: the driver refused DRV_LOAD; it looked for PAVAPI.DLL, which isn't here (add its directory to VFW_PATH)
+	cygattr-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygbz2-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygcrypt-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygcrypto-0.9.7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygcrypto-0.9.8.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygcrypto.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygedit-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygform5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygform6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygform7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygfreetype-6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggcc_s-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggdbm-3.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggdbm-4.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggdbm.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggdbm_compat-3.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggdbm_compat-4.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggettextlib-0-12-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggettextpo-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyggettextsrc-0-12-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyghistory4.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cyghistory5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygiconv-2.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygintl-1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygintl-2.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygintl-3.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygintl-8.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygmenu5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygmenu6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygmenu7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygminires.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses++5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses++6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses-10.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses-8.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses-9.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygncurses7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpanel5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpanel6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpanel7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpcre-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpcre.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpcreposix-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpcreposix.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygpopt-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygreadline4.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygreadline5.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygreadline7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygssl-0.9.7.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygssl-0.9.8.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygssl.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygssp-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygstdc++-6.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygunshield-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygwin1.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygwrap-0.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	cygz.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	d2vsource.ax	DirectShow		not-codec				no video or audio codec
+	davcvfw.dll	VfW	DAVC	round-trip	14.59	228.3		decoded as BGR24: its own choice of output gives nothing like the input
+	dbghelp.dll			not-codec				dbghelp.dll: not a driver (no DriverProc export)
+	ddnt3260.dll			not-codec				ddnt3260.dll: not a driver (no DriverProc export)
+	deccdvc.dll	VfW	CDVC	decoder				decodes only
+	decvdo.dll			fails				decvdo.dll: DecFrame.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	decvw_32.dll			not-codec				decvw_32.dll: not a driver (no DriverProc export)
+	dfsc.dll	VfW	DFSC	encodes	5.71	0.8		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	dfscVegasOut.dll	DirectShow		fails				codecs/dfscVegasOut.dll: no DirectShow filters or DMOs discovered
+	dfscWaxOut.dll			not-codec				dfscWaxOut.dll: not a driver (no DriverProc export)
+	dfscacm.dll	ACM	DFSC ACM Codec	decoder				decodes audio only
+	dgcolorxvfw.dll			not-codec				dgcolorxvfw.dll: not a driver (no DriverProc export)
+	dgndvido.ax			fails				dgndvido.ax has no DllRegisterServer
+	dgndvido.dll			fails				dgndvido.dll has no DllRegisterServer
+	diavc.ax			crash				crash: SIGSEGV at diavc.ax+0x801a8, accessing 0x10038ff4
+	digivcap.dll			fails				some codecs only open under their FOURCC; try --fourcc
+	direccional.dll	VfW	DIRC	round-trip	inf	30785.8		
+	divx.dll	VfW	DIVX	round-trip	26.50	777.0		
+	divx1.dll	VfW	DIVX	round-trip	26.50	777.0		
+	divx_c32.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_MP4S 'MP4S': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); div3 'DIV3': 17.1 dB; divxc32.dll 'DIV3': 13.7 dB
+	divxaf.ax	DirectShow		not-codec				no video or audio codec
+	divxc32.dll	VfW	DIV3	round-trip	38.24	1475.7		
+	divxc32f.dll	VfW	DIV4	round-trip	36.90	673.0		
+	divxdec.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': cannot open a unique decoder in codecs/divxdec.ax (VFW_E_DUPLICATE_NAME); mpeg4_DIVX 'DIVX': cannot open a unique decoder in codecs/divxdec.ax (VFW_E_DUPLICATE_NAME); mpeg4_DX50 'DX50': cannot open a unique decoder in codecs/divxd
+	divxg400.ax	DirectShow	venc	round-trip	14.72	30720.0		decoded by another codec here (decode auto): its own DLL doesn't decode it
+	dlqParser.dll			not-codec				dlqParser.dll: not a driver (no DriverProc export)
+	dnet3260.dll	Real	adec	decoder				decodes audio only; given dnet 'dnet': 6.0 dB
+	doveov32.dll			not-codec				doveov32.dll: not a driver (no DriverProc export)
+	dpl100.dll			not-codec				dpl100.dll: not a driver (no DriverProc export)
+	drmv2clt.dll			fails				drmv2clt.dll: WINTRUST.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	drv1.dll			not-codec				drv1.dll: not a driver (no DriverProc export)
+	drv13260.dll			not-codec				drv13260.dll: not a driver (no DriverProc export)
+	drv2.dll	Real	vdec	decodes	53.22			decodes the sample rv20 ('RV20') close to its reference
+	drv23260.dll	Real	vdec	decodes	53.22			decodes the sample rv20 ('RV20') close to its reference
+	drv33260.dll	Real	vdec	decoder				decodes only
+	drv43260.dll	Real	vdec	decoder				decodes only
+	drvc.dll	Real	vdec	decoder				decodes only
+	dscc.dll	VfW	DSCC	round-trip	75.02	41890.1		
+	dsfAnxMux.dll	DirectShow		not-codec				no video or audio codec
+	dsfCMMLDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfCMMLRawSource.dll	DirectShow		not-codec				no video or audio codec
+	dsfFLACDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfFLACEncoder.dll	DirectShow	aenc	fails				encode: the DirectShow filter takes PCM s16, 1 channel, 8000 Hz, but its output's format (type {1CDC48AC-4C24-4B8B-982B-7007A29D83C4}) isn't a WAVEFORMATEX, which an AVI or WAV file needs: it is meant for a container of its own (a multiplexer filter)
+	dsfNativeFLACSource.dll	DirectShow		not-codec				no video or audio codec
+	dsfOGMDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfOggDemux2.dll	DirectShow		not-codec				no video or audio codec
+	dsfOggMux.dll	DirectShow		not-codec				no video or audio codec
+	dsfSpeexDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfSpeexEncoder.dll	DirectShow	aenc	fails				encode: the DirectShow filter takes PCM s16, 1 channel, 8000 Hz, but its output's format (type {78701A27-EFB5-4157-9553-38A7854E3E81}) isn't a WAVEFORMATEX, which an AVI or WAV file needs: it is meant for a container of its own (a multiplexer filter)
+	dsfSubtitleVMR9.dll	DirectShow		not-codec				no video or audio codec
+	dsfTheoraDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfTheoraEncoder.dll	DirectShow	venc	fails				encode: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	dsfVorbisDecoder.dll	DirectShow		not-codec				no video or audio codec
+	dsfVorbisEncoder.dll	DirectShow	aenc	fails				encode: the DirectShow filter takes PCM s16, 1 channel, 8000 Hz, but its output's format (type {44E04F43-58B3-4DE1-9BAA-8901F852DAE4}) isn't a WAVEFORMATEX, which an AVI or WAV file needs: it is meant for a container of its own (a multiplexer filter)
+	dsfs.dll	VfW	DSFS	encodes	8.38	1.6		encodes, but its own decoder gives nothing like the input back (8.4 dB)
+	dsnative.dll			fails				dsnative.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	dspr3260.dll			not-codec				dspr3260.dll: not a driver (no DriverProc export)
+	dsrmp4.dll	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': crashes; crash: SIGFPE at rmp4.dll+0x86f3 in IMemInputPin::Receive(0) of dsrmp4.dll; mpeg4_DIVX 'DIVX': crashes; crash: SIGFPE at rmp4.dll+0x86f3 in IMemInputPin::Receive(0) of dsrmp4.dll; mpeg4_DX50 'DX50': crashes; crash: SIGFPE at rmp4.dll+0x86f3 in IMemInputPin::Receive(0) of dsrmp4.dll; mpeg4_RMP4 'RMP4': crashes; crash: SIGFPE at rmp4.dll+0x86f3 in IMemInputPin::Receive(0
+	dsvc.dll	VfW	DSVC	round-trip	36.07	1393.2		
+	dtsac3source.ax	DirectShow		not-codec				no video or audio codec
+	dtsdecoderdll.dll			not-codec				dtsdecoderdll.dll: not a driver (no DriverProc export)
+	dump.ax	DirectShow		not-codec				no video or audio codec
+	dumppos.ax	DirectShow		not-codec				no video or audio codec
+	dvavi.dll			not-codec				dvavi.dll: not a driver (no DriverProc export)
+	dvc.dll	VfW	dvsd	round-trip	40.99	24000.0	--scale 720x480	
+	dvcodec.dll			not-codec				dvcodec.dll: not a driver (no DriverProc export)
+	dvdaudio.ax	DirectShow	adec	decoder				decodes audio only; given ac3 '0x2000': crashes; crash: SIGSEGV at +0x15bf, accessing 0x14
+	dvdlib.dll			not-codec				dvdlib.dll: not a driver (no DriverProc export)
+	dvdvideo.ax	DirectShow	vdec	decoder				decodes only
+	dvoutput.dll			not-codec				dvoutput.dll: not a driver (no DriverProc export)
+	dvsoft.dll			not-codec				dvsoft.dll: not a driver (no DriverProc export)
+	dwusplay.dll			fails				codecs/dwusplay.dll: DllRegisterServer failed (0x80070078)
+	eescreen.ax	DMO	vdec	decoder				decodes only
+	eescreen.dll	DMO	vdec	decoder				decodes only
+	elecardfilelistsource.ax	DirectShow		not-codec				no video or audio codec
+	embd3260.dll			not-codec				embd3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	epavisrc.ax	DirectShow		not-codec				no video or audio codec
+	epdxipl.ax	VfW	YVYU	decoder				decodes only; given yvyu 'YVYU': frame 0: ICERR_INTERNAL; msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); dsvc.dll 'JPEG': the codec doesn't decompress 320x240, 24 bits, 'JPEG', image 230400 bytes (ICERR_BADFORMAT)
+	esellerateEngine.dll			not-codec				esellerateEngine.dll: not a driver (no DriverProc export)
+	etxcodec.dll	VfW	EM2V	round-trip	28.16	17862.9		
+	ff_kernelDeint.dll			not-codec				ff_kernelDeint.dll: not a driver (no DriverProc export)
+	ff_liba52.dll			not-codec				ff_liba52.dll: not a driver (no DriverProc export)
+	ff_libdts.dll			not-codec				ff_libdts.dll: not a driver (no DriverProc export)
+	ff_libfaad2.dll			not-codec				ff_libfaad2.dll: not a driver (no DriverProc export)
+	ff_libmad.dll			not-codec				ff_libmad.dll: not a driver (no DriverProc export)
+	ff_mpeg2enc.dll			not-codec				ff_mpeg2enc.dll: not a driver (no DriverProc export)
+	ff_realaac.dll			not-codec				ff_realaac.dll: not a driver (no DriverProc export)
+	ff_samplerate.dll			not-codec				ff_samplerate.dll: not a driver (no DriverProc export)
+	ff_theora.dll			not-codec				ff_theora.dll: not a driver (no DriverProc export)
+	ff_tremor.dll			not-codec				ff_tremor.dll: not a driver (no DriverProc export)
+	ff_unrar.dll			not-codec				ff_unrar.dll: not a driver (no DriverProc export)
+	ff_vfw.dll			fails				some codecs only open under their FOURCC; try --fourcc
+	ff_wmv9.dll			not-codec				ff_wmv9.dll: not a driver (no DriverProc export)
+	ff_x264.dll			not-codec				ff_x264.dll: not a driver (no DriverProc export)
+	ffavisynth.dll			not-codec				ffavisynth.dll: not a driver (no DriverProc export)
+	ffdshow.ax	DirectShow	venc vdec adec	encodes	5.87	3090.3		encodes, but no decoder here reads it back (decode auto gives 5.9 dB)
+	ficvdec_x86.dll	VfW	FICV	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT)
+	fiprop.ax	DirectShow		not-codec				no video or audio codec
+	fiyuv.ax	DirectShow		not-codec				no video or audio codec
+	fiyuv.dll	VfW	\x00\x00	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	fjht264.dll	VfW	H264	fails				encode: ICM_COMPRESS_BEGIN: ICERR_ERROR (and ICM_COMPRESS_QUERY: ICERR_BADFORMAT)
+	flccodec32.dll	VfW	AFLC	round-trip	31.93	11827.8		
+	flcfile.dll			fails				codecs/flcfile.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	flcfile32.dll			fails				flcfile32.dll has no DllRegisterServer
+	flicsource.ax	DirectShow		not-codec				no video or audio codec
+	fmcodec.DLL	VfW	FMVC	round-trip	75.02	53004.3		
+	fmod.dll			not-codec				fmod.dll: not a driver (no DriverProc export)
+	fpsechnd.dll			not-codec				fpsechnd.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	frapsvid.dll	VfW	FPS1	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT)
+	frapsvid2.dll	VfW	FPS1	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT)
+	frwd.dll	VfW	FRWD	round-trip	45.60	7481.0		
+	frwt.dll	VfW	FRWT	round-trip	45.60	7833.0		
+	frwu.dll	VfW	FRWU	round-trip	inf	30724.0		
+	fscommon.dll			not-codec				fscommon.dll: not a driver (no DriverProc export)
+	fwcall.dll			not-codec				fwcall.dll: not a driver (no DriverProc export)
+	g711enc.dll			not-codec				g711enc.dll: not a driver (no DriverProc export)
+	g726dlle.dll			not-codec				g726dlle.dll: not a driver (no DriverProc export)
+	g729abEn.dll			not-codec				g729abEn.dll: not a driver (no DriverProc export)
+	gcapi_dll.dll			not-codec				gcapi_dll.dll: not a driver (no DriverProc export)
+	gdithk32.dll			not-codec				gdithk32.dll: not a driver (no DriverProc export)
+	gjpg.dll	VfW	GJPG	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	glzw.dll	VfW	GLZW	round-trip	inf	12736.4		
+	gndvido.dll			not-codec				gndvido.dll: not a driver (no DriverProc export)
+	gpeg.dll	VfW	GPEG	round-trip	38.20	2145.2		
+	h261_32.ax	VfW	H261	fails				encode: ICM_COMPRESS, frame 1: ICERR_INTERNAL
+	h261rend.dll			not-codec				h261rend.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	h263_32.ax	VfW	H263	fails				encode: ICM_COMPRESS, frame 1: ICERR_INTERNAL
+	h263render.dll			not-codec				h263render.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	headface.dll			not-codec				headface.dll: not a driver (no DriverProc export)
+	hi_h264dec_w.dll			not-codec				hi_h264dec_w.dll: not a driver (no DriverProc export)
+	hikclient.dll			not-codec				hikclient.dll: not a driver (no DriverProc export)
+	hlp95en.dll			crash				  (no GUI: answering OK)
+	hpCDE.dll			not-codec				hpCDE.dll: not a driver (no DriverProc export)
+	hpr.dll			fails				hpr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	http3260.dll			not-codec				http3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	httpfsys.dll			not-codec				httpfsys.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	huffyuv.dll	VfW	HFYU	round-trip	inf	15027.0		
+	hxltcolor.dll			not-codec				hxltcolor.dll: not a driver (no DriverProc export)
+	hxsdp.dll			not-codec				hxsdp.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	hxxml.dll			not-codec				hxxml.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	iac25_32.ax	ACM	Indeo® audio software	decoder				decodes audio only
+	iccvid.dll	VfW	cvid	round-trip	36.91	4718.3		
+	icmw_32.dll	VfW	MWV1	round-trip	40.45	4030.7		
+	idvcodec.dll	VfW	ipdv	fails				encode: ICM_COMPRESS_BEGIN: ICERR_BADFORMAT (and ICM_COMPRESS_QUERY: ICERR_BADFORMAT)
+	ilvc20.ax	VfW	H263	decodes	69.26			decodes the sample h263 ('H263') close to its reference
+	imgr3260.dll			not-codec				imgr3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	imgrender.dll			not-codec				imgrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	intl3_svn.dll			not-codec				intl3_svn.dll: not a driver (no DriverProc export)
+	ipix32dt.dll			not-codec				ipix32dt.dll: not a driver (no DriverProc export)
+	ir21_r.dll			fails				codecs/ir21_r.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	ir32_32.dll	VfW	IV32	round-trip	32.09	670.9		
+	ir41_32.ax	VfW	IV41	round-trip	36.47	1228.4		
+	ir41_32.dll	VfW	IV41	round-trip	36.16	1228.4		
+	ir41_qc.dll			not-codec				ir41_qc.dll: not a driver (no DriverProc export)
+	ir41_qcx.dll			not-codec				ir41_qcx.dll: not a driver (no DriverProc export)
+	ir50_32.dll	VfW	IV50	round-trip	36.86	1180.4		
+	ir50_lcs.dll			not-codec				ir50_lcs.dll: not a driver (no DriverProc export)
+	ir50_qc.dll			not-codec				ir50_qc.dll: not a driver (no DriverProc export)
+	ir50_qcx.dll			not-codec				ir50_qcx.dll: not a driver (no DriverProc export)
+	iscc.dll	VfW	ISCC	round-trip	24.30	30566.2		
+	isrt.dll			not-codec				isrt.dll: not a driver (no DriverProc export)
+	isusweb.dll			fails				codecs/isusweb.dll: DllRegisterServer failed (0x80070002)
+	isxdl.dll			not-codec				isxdl.dll: not a driver (no DriverProc export)
+	iuser.dll			fails				codecs/iuser.dll: DllRegisterServer failed (0x80070002)
+	iviaudio.ax	DirectShow	adec	decoder				decodes audio only; given mp2 '0x0050': decodes 0 frames of ffmpeg's 88704
+	ivvideo.dll	VfW	vivo	decoder				decodes only; given capavi32.dll 'CAPA': the codec doesn't decompress 320x240, 16 bits, 'CAPA', image 153600 bytes, 12 bytes of extra data (-253)
+	iyuv_32.dll	VfW	IYUV	round-trip	15.39	23040.0		
+	jp2avi.dll	VfW	IPJ2	round-trip	37.53	1951.7		
+	jpeg62.dll			not-codec				jpeg62.dll: not a driver (no DriverProc export)
+	kdh4.dll	VfW	KDH4	round-trip	28.34	158.3		
+	kdm4.dll	VfW	KDM4	round-trip	37.06	1105.2		
+	kdu_a60R.dll			not-codec				kdu_a60R.dll: not a driver (no DriverProc export)
+	kdu_v60R.dll			not-codec				kdu_v60R.dll: not a driver (no DriverProc export)
+	kdvyuv.dll	VfW	HFYU	round-trip	inf	15027.0		
+	kdvyuv8.dll	VfW	YUV8	decoder				decodes only; given yuy2 'YUY2': 5.2 dB; uyvy 'UYVY': 5.2 dB; YUV42232.DLL 'UYVY': 5.7 dB
+	kdvyv12.dll	VfW	YV12	round-trip	52.16	23040.0		
+	khvc.ax	DirectShow	vdec	decodes	67.17			decodes the sample mpeg4_XVID ('XVID') close to its reference
+	khvccore.dll			not-codec				khvccore.dll: not a driver (no DriverProc export)
+	khvcvfw.dll	VfW	XVID	round-trip	28.83	677.2		
+	kmvidc32.dll	VfW	KMVC	decoder				decodes only
+	l3codecx.ax	DirectShow	adec	decoder				decodes audio only; given mp3 '0x0055': decodes 0 frames of ffmpeg's 89856
+	lagarith.dll	VfW	LAGS	round-trip	inf	10515.9		
+	lame_dshow.ax	DirectShow	aenc	fails				encode: the DirectShow filter takes neither PCM s16, 1 channel, 8000 Hz nor any other PCM of its channels and rate
+	lame_enc.dll			not-codec				lame_enc.dll: not a driver (no DriverProc export)
+	laprxy.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from laprxy.dll+0x149a
+	ldadinst.dll			not-codec				ldadinst.dll: not a driver (no DriverProc export)
+	lencmpga2.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/lencmpga2.dll (0x80040154)
+	lencmpga2x.dll	DirectShow	aenc	fails				encode: cannot open the encoder in codecs/lencmpga2x.dll (0x80040154)
+	lfbmp12n.dll			not-codec				lfbmp12n.dll: not a driver (no DriverProc export)
+	lffax12n.dll			not-codec				lffax12n.dll: not a driver (no DriverProc export)
+	lftga12n.dll			not-codec				lftga12n.dll: not a driver (no DriverProc export)
+	lftif12n.dll			not-codec				lftif12n.dll: not a driver (no DriverProc export)
+	lfwfx12n.dll			not-codec				lfwfx12n.dll: not a driver (no DriverProc export)
+	libCMMLParse.dll			not-codec				libCMMLParse.dll: not a driver (no DriverProc export)
+	libCMMLTags.dll			not-codec				libCMMLTags.dll: not a driver (no DriverProc export)
+	libFLAC++.dll			not-codec				libFLAC++.dll: not a driver (no DriverProc export)
+	libFLAC.dll			not-codec				libFLAC.dll: not a driver (no DriverProc export)
+	libOOOgg.dll			not-codec				libOOOgg.dll: not a driver (no DriverProc export)
+	libOOOggSeek.dll			not-codec				libOOOggSeek.dll: not a driver (no DriverProc export)
+	libOOTheora.dll			not-codec				libOOTheora.dll: not a driver (no DriverProc export)
+	libTemporalURI.dll			not-codec				libTemporalURI.dll: not a driver (no DriverProc export)
+	libVorbisComment.dll			not-codec				libVorbisComment.dll: not a driver (no DriverProc export)
+	libagg-2.dll			not-codec				libagg-2.dll: not a driver (no DriverProc export)
+	libaggfontwin32tt-2.dll			not-codec				libaggfontwin32tt-2.dll: not a driver (no DriverProc export)
+	libapr-1.dll			fails				libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libapr.dll			fails				libapr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libapriconv-1.dll			fails				libapriconv-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libapriconv.dll			fails				libapriconv.dll: libapr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libaprutil-1.dll			fails				libaprutil-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libaprutil.dll			fails				libaprutil.dll: libapr.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libavcodec.dll			not-codec				libavcodec.dll: not a driver (no DriverProc export)
+	libboost_thread-mgw45-mt-1_44.dll			not-codec				libboost_thread-mgw45-mt-1_44.dll: not a driver (no DriverProc export)
+	libcurl-3.dll			not-codec				libcurl-3.dll: not a driver (no DriverProc export)
+	libcurl-4.dll			not-codec				libcurl-4.dll: not a driver (no DriverProc export)
+	libcurl.dll			not-codec				libcurl.dll: not a driver (no DriverProc export)
+	libdb43.dll			not-codec				libdb43.dll: not a driver (no DriverProc export)
+	libdb44.dll			not-codec				libdb44.dll: not a driver (no DriverProc export)
+	libeay32.dll			not-codec				libeay32.dll: not a driver (no DriverProc export)
+	libfaac.dll			not-codec				libfaac.dll: not a driver (no DriverProc export)
+	libfishsound.dll			not-codec				libfishsound.dll: not a driver (no DriverProc export)
+	libgcc_s_dw2-1.dll			not-codec				libgcc_s_dw2-1.dll: not a driver (no DriverProc export)
+	libguide40.dll			not-codec				libguide40.dll: not a driver (no DriverProc export)
+	libiconv-2.dll			not-codec				libiconv-2.dll: not a driver (no DriverProc export)
+	libiconv2.dll			not-codec				libiconv2.dll: not a driver (no DriverProc export)
+	libintl-2.dll			not-codec				libintl-2.dll: not a driver (no DriverProc export)
+	libintl3.dll			not-codec				libintl3.dll: not a driver (no DriverProc export)
+	libjpeg-62.dll			not-codec				libjpeg-62.dll: not a driver (no DriverProc export)
+	libltdl-3.dll			not-codec				libltdl-3.dll: not a driver (no DriverProc export)
+	libmmd.dll			not-codec				libmmd.dll: not a driver (no DriverProc export)
+	libmp3lame-0.dll			not-codec				libmp3lame-0.dll: not a driver (no DriverProc export)
+	libmpeg2_ff.dll			not-codec				libmpeg2_ff.dll: not a driver (no DriverProc export)
+	libmplayer.dll			not-codec				libmplayer.dll: not a driver (no DriverProc export)
+	libmySQL.dll			not-codec				libmySQL.dll: not a driver (no DriverProc export)
+	libogg-0.dll			not-codec				libogg-0.dll: not a driver (no DriverProc export)
+	libpng-3.dll			not-codec				libpng-3.dll: not a driver (no DriverProc export)
+	libpng12.dll			not-codec				libpng12.dll: not a driver (no DriverProc export)
+	libsasl.dll			not-codec				libsasl.dll: not a driver (no DriverProc export)
+	libssl32.dll			not-codec				libssl32.dll: not a driver (no DriverProc export)
+	libstdc++-6.dll			not-codec				libstdc++-6.dll: not a driver (no DriverProc export)
+	libsvn_client-1.dll			fails				libsvn_client-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_delta-1.dll			fails				libsvn_delta-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_diff-1.dll			fails				libsvn_diff-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_fs-1.dll			fails				libsvn_fs-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_ra-1.dll			fails				libsvn_ra-1.dll: libsvn_repos-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_repos-1.dll			fails				libsvn_repos-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_subr-1.dll			fails				libsvn_subr-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libsvn_wc-1.dll			fails				libsvn_wc-1.dll: libapr-1.dll: MSWSOCK.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	libvlc.dll			not-codec				libvlc.dll: not a driver (no DriverProc export)
+	libvlccore.dll			not-codec				libvlccore.dll: not a driver (no DriverProc export)
+	libvorbis-0.dll			not-codec				libvorbis-0.dll: not a driver (no DriverProc export)
+	libx264.dll			not-codec				libx264.dll: not a driver (no DriverProc export)
+	libxml2-2.dll			not-codec				libxml2-2.dll: not a driver (no DriverProc export)
+	lmpgad.ax	DirectShow	adec	decoder				decodes audio only
+	lmpgspl.ax	DirectShow	adec	decoder				decodes audio only; given mp2 '0x0050': the DirectShow filter takes no PCM output for MPEG audio (0x0050), 2 channels, 44100 Hz, 192 kb/s (0x80040216)
+	lmpgvd.ax	DirectShow	vdec	decoder				decodes only
+	lpac_codec_api.dll			not-codec				lpac_codec_api.dll: not a driver (no DriverProc export)
+	lpaccodec.dll			not-codec				lpaccodec.dll: not a driver (no DriverProc export)
+	lsvxdec.dll	VfW	LSVX	decoder				decodes only
+	ltann12n.dll			crash				unimplemented function GDI32.dll!SetMetaFileBitsEx called from LTDIS12n.dll+0x24c4e
+	ltdlg12n.dll			not-codec				ltdlg12n.dll: not a driver (no DriverProc export)
+	ltefx12n.dll			not-codec				ltefx12n.dll: not a driver (no DriverProc export)
+	ltfil12n.DLL			not-codec				ltfil12n.DLL: not a driver (no DriverProc export)
+	ltimg12n.dll			not-codec				ltimg12n.dll: not a driver (no DriverProc export)
+	ltkrn12n.dll			not-codec				ltkrn12n.dll: not a driver (no DriverProc export)
+	ltlst12n.dll			not-codec				ltlst12n.dll: not a driver (no DriverProc export)
+	ltmm175.dll	DirectShow		not-codec				no video or audio codec
+	ltmm175x.dll	DirectShow		not-codec				no video or audio codec
+	ltserial.dll			not-codec				ltserial.dll: not a driver (no DriverProc export)
+	lttmb12n.dll			not-codec				lttmb12n.dll: not a driver (no DriverProc export)
+	lttwn12n.dll			not-codec				lttwn12n.dll: not a driver (no DriverProc export)
+	lvWIAext.dll	DirectShow		fails				codecs/lvWIAext.dll: no DirectShow filters or DMOs discovered
+	lvcodec2.dll	VfW	lvc0	round-trip	37.33	9120.8		
+	lvcoinst.dll			not-codec				lvcoinst.dll: not a driver (no DriverProc export)
+	m3jp2k32.dll	VfW	MJ2C	crash				encode: unimplemented function USER32.dll!BringWindowToTop called from m3jp2k32.dll+0xa6ac
+	m3jp2kdecvfw.ax	DirectShow	vdec	decoder				decodes only
+	m3jpeg32.dll	VfW	MJPG	crash				encode: unimplemented function USER32.dll!BringWindowToTop called from m3jpeg32.dll+0x666f
+	m3jpegdec.ax	DirectShow	vdec	decoder				decodes only; given mjpg 'MJPG': 5.2 dB; dsvc.dll 'JPEG': 5.7 dB; mjpg32_0.dll 'MJPG': 5.7 dB
+	m3jpegenc.ax	DirectShow	venc	encodes	5.71	46080.0		encodes, but no decoder here reads it back (decode auto gives 5.7 dB)
+	matrix_mixer.ax	DirectShow		not-codec				no video or audio codec
+	matroskamuxer.ax	DirectShow		not-codec				no video or audio codec
+	mcaacadec.dll			not-codec				mcaacadec.dll: not a driver (no DriverProc export)
+	mcdvd_32.dll	VfW	DVSD	round-trip	50.19	24000.0	--scale 720x480	
+	mcmjpg32.dll	VfW	VYUY	encodes	5.76	1449.8		encodes, but no decoder here reads it back (decode auto gives 5.8 dB)
+	mcs_cor1.dll			not-codec				mcs_cor1.dll: not a driver (no DriverProc export)
+	mcs_cor2.dll			not-codec				mcs_cor2.dll: not a driver (no DriverProc export)
+	mcs_dec2.ax	DirectShow	vdec	decoder				decodes only
+	mcs_vfw.dll	VfW	SEDG	encodes	5.77	453.4		encodes, but no decoder here reads it back (decode auto gives 5.8 dB)
+	memf3260.dll			not-codec				memf3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	memfsys.dll			not-codec				memfsys.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mfc40.dll	DirectShow		fails				codecs/mfc40.dll: no DirectShow filters or DMOs discovered
+	mfc42.dll	DirectShow		fails				codecs/mfc42.dll: no DirectShow filters or DMOs discovered
+	mfc71.dll			not-codec				mfc71.dll: not a driver (no DriverProc export)
+	mfc90.dll			crash				unimplemented function MSVCR90.dll!_mbsnbcpy_s called from mfc90.dll+0x70719
+	mfc90u.dll			crash				unimplemented function MSVCR90.dll!wcsncpy_s called from mfc90u.dll+0x70e39
+	mfcm90.dll			crash				unimplemented function MSVCR90.dll!_mbsnbcpy_s called from mfc90.dll+0x70719
+	mfcm90u.dll			crash				unimplemented function MSVCR90.dll!wcsncpy_s called from mfc90u.dll+0x70e39
+	mfplat.dll			not-codec				mfplat.dll: not a driver (no DriverProc export)
+	mgwz.dll			not-codec				mgwz.dll: not a driver (no DriverProc export)
+	mhuffyuv.dll	VfW	MHFY	round-trip	22.10	14897.2		decoded as BGR24: its own choice of output gives nothing like the input
+	mindvid.dll	VfW	MNVD	round-trip	16.20	15043.3		
+	mingwm10.dll			not-codec				mingwm10.dll: not a driver (no DriverProc export)
+	mirodv16un.dll			not-codec				mirodv16un.dll: not a driver (no DriverProc export)
+	mirodv2avi.dll	VfW	dvsd	round-trip	47.92	24000.0	--scale 720x480	
+	mirodv4un.dll			not-codec				mirodv4un.dll: not a driver (no DriverProc export)
+	mirodvenc.dll			not-codec				mirodvenc.dll: not a driver (no DriverProc export)
+	mirodvun.dll			not-codec				mirodvun.dll: not a driver (no DriverProc export)
+	miroxl32.dll	VfW	VIXL	round-trip	47.76	15360.0		
+	mj2desc.dll	DirectShow		fails				codecs/mj2desc.dll: no DirectShow filters or DMOs discovered
+	mj2dest.ax	DirectShow		not-codec				no video or audio codec
+	mj2source.ax	DirectShow		not-codec				no video or audio codec
+	mjpg32_0.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_1.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_2.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_3.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_4.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_5.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_6.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_7.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_8.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_9.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_A.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_B.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_C.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_D.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_E.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_F.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mjpg32_G.dll	VfW	MJPG	round-trip	36.16	1950.2		
+	mlc.dll	VfW	MLCY	round-trip	inf	9009.6		
+	mlcom.ax	DirectShow	adec	decoder				decodes audio only; given mp3 '0x0055': crashes; crash: SIGSEGV at 0x56650538, accessing 0x2000e in IMemInputPin::Receive(0) of mlcom.ax; ac3 '0x2000': the DirectShow filter takes no PCM output for AC-3 (0x2000), 2 channels, 44100 Hz, 192 kb/s (VFW_E_TYPE_NOT_ACCEPTED)
+	mmijg32.dll			not-codec				mmijg32.dll: not a driver (no DriverProc export)
+	mmswitch.ax	DirectShow		not-codec				no video or audio codec
+	mmtvmj.dll	VfW	TVMJ	round-trip	11.78	2111.5		decoded as BGR24: its own choice of output gives nothing like the input
+	mncmpeg4.dll	VfW	MNC4	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	mnmpeg4.dll	VfW	MNM4	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	modemN.dll			not-codec				modemN.dll: not a driver (no DriverProc export)
+	mohd.ax	DirectShow	vdec	decoder				decodes only
+	mp3fformat.dll			not-codec				mp3fformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp3metaff.dll			not-codec				mp3metaff.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp3r3260.dll			not-codec				mp3r3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp3render.dll			not-codec				mp3render.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp43decd.dll	DMO	vdec	decodes	51.10			decodes the sample mp43 ('MP43') close to its reference
+	mp43dmod.dll	DirectShow		fails				codecs/mp43dmod.dll: no DirectShow filters or DMOs discovered
+	mp4arender.dll			not-codec				mp4arender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp4fformat.dll			not-codec				mp4fformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	mp4fil32.dll			fails				mp4fil32.dll has no DllRegisterServer
+	mp4sdecd.dll	DMO	vdec	decoder				decodes only; given mpeg4_MP4S 'MP4S': 5.2 dB; mpeg4_M4S2 'M4S2': 5.2 dB
+	mp4sdmod.dll	DirectShow		fails				codecs/mp4sdmod.dll: no DirectShow filters or DMOs discovered
+	mpeg2dmx.ax	DirectShow		not-codec				no video or audio codec
+	mpeg2mux.ax	DirectShow		not-codec				no video or audio codec
+	mpegdecoder.dll			fails				codecs/mpegdecoder.dll: DllRegisterServer failed (0x80040154)
+	mpg2splt.ax	DirectShow		not-codec				no video or audio codec
+	mpg4c32.dll	VfW	MP43	round-trip	39.82	2434.5		
+	mpg4decd.dll	DMO	vdec	decodes	51.11			decodes the sample mp42 ('MP42') close to its reference
+	mpg4dmod.dll	DirectShow		fails				codecs/mpg4dmod.dll: no DirectShow filters or DMOs discovered
+	mpg4ds32.ax	DirectShow	vdec	decodes	50.40			decodes the sample mp43 ('MP43') close to its reference
+	mpgaudio.ax	DirectShow		not-codec				no video or audio codec
+	mpgdec.ax	DirectShow	vdec	decoder				decodes only
+	mplaa6.dll			not-codec				mplaa6.dll: not a driver (no DriverProc export)
+	mplam6.dll			not-codec				mplam6.dll: not a driver (no DriverProc export)
+	mplapx.dll			not-codec				mplapx.dll: not a driver (no DriverProc export)
+	mplaw7.dll			not-codec				mplaw7.dll: not a driver (no DriverProc export)
+	mplva6.dll			not-codec				mplva6.dll: not a driver (no DriverProc export)
+	mplvm6.dll			not-codec				mplvm6.dll: not a driver (no DriverProc export)
+	mplvpx.dll			not-codec				mplvpx.dll: not a driver (no DriverProc export)
+	mplvw7.dll			not-codec				mplvw7.dll: not a driver (no DriverProc export)
+	mqTransFile.dll			not-codec				mqTransFile.dll: not a driver (no DriverProc export)
+	msadds32.ax	DirectShow	adec	decoder				decodes audio only; given wma1 '0x0160': the DirectShow filter takes no PCM output for wave format 0x0160, 2 channels, 44100 Hz, 128 kb/s (VFW_E_NOT_CONNECTED); wma2 '0x0161': the DirectShow filter takes no PCM output for WMA (0x0161), 2 channels, 44100 Hz, 128 kb/s (VFW_E_NOT_CONNECTED)
+	msdmo.dll			not-codec				msdmo.dll: not a driver (no DriverProc export)
+	msnetobj.dll			fails				msnetobj.dll: WINHTTP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mspmsnsv.dll			not-codec				mspmsnsv.dll: not a driver (no DriverProc export)
+	mspmsp.dll	DirectShow		fails				codecs/mspmsp.dll: no DirectShow filters or DMOs discovered
+	msrle32.dll	VfW	MRLE	round-trip	31.28	9700.9		
+	msscds32.ax	DirectShow	vdec	decoder				decodes only
+	msscmc32.dll	VfW	MPG4	round-trip	33.40	158.3		
+	msscp.dll			fails				msscp.dll: WINHTTP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mssetup.dll			fails				mssetup.dll: LZ32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	msulvc06.DLL	VfW	MSUD	round-trip	inf	9762.4		
+	msvcm90.dll			fails				msvcm90.dll: mscoree.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	msvcp71.dll			not-codec				msvcp71.dll: not a driver (no DriverProc export)
+	msvcp80.dll			not-codec				msvcp80.dll: not a driver (no DriverProc export)
+	msvcp90.dll			not-codec				msvcp90.dll: not a driver (no DriverProc export)
+	msvcr100.dll			not-codec				msvcr100.dll: not a driver (no DriverProc export)
+	msvcr71.dll			not-codec				msvcr71.dll: not a driver (no DriverProc export)
+	msvcr80.dll			not-codec				msvcr80.dll: not a driver (no DriverProc export)
+	msvcr90.dll			not-codec				msvcr90.dll: not a driver (no DriverProc export)
+	msvcrt.dll			not-codec				msvcrt.dll: not a driver (no DriverProc export)
+	msvidc32.dll	VfW	MSVC	round-trip	33.79	269.6		
+	msvss.dll			not-codec				codecs/msvss.dll: not a PE file: no MZ signature
+	mswmdm.dll	DirectShow		fails				codecs/mswmdm.dll: no DirectShow filters or DMOs discovered
+	msyuv.dll	VfW	UYVY	decodes	inf			decodes the sample uyvy ('UYVY') exactly as its reference
+	multiple_mpeg2_source.ax	DirectShow		not-codec				no video or audio codec
+	muxer.dll			not-codec				muxer.dll: not a driver (no DriverProc export)
+	mvcVfw.dll			fails				mvcVfw.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwDV.dll			fails				mvcVfwDV.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwDV100.dll			fails				mvcVfwDV100.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwHD.dll			fails				mvcVfwHD.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMjpeg.dll			fails				mvcVfwMjpeg.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2.dll			fails				mvcVfwMpeg2.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2Alpha.dll			fails				mvcVfwMpeg2Alpha.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2AlphaHD.dll			fails				mvcVfwMpeg2AlphaHD.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2HD.dll			fails				mvcVfwMpeg2HD.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2HDOffLine.dll			fails				mvcVfwMpeg2HDOffLine.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwMpeg2HDV.dll			fails				mvcVfwMpeg2HDV.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwRefAVI.dll			fails				mvcVfwRefAVI.dll: mvCommonMechanisms.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwYUVA.dll			fails				mvcVfwYUVA.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvcVfwYUVAHD.dll			fails				mvcVfwYUVAHD.dll: MFC80.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	mvicod16.dll			fails				codecs/mvicod16.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	mvicodec.dll			fails				codecs/mvicodec.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	mwsc.dll	VfW	MWSC	round-trip	75.02	35771.1		
+	mzp4_enc.dll			not-codec				mzp4_enc.dll: not a driver (no DriverProc export)
+	neipxN.dll			not-codec				neipxN.dll: not a driver (no DriverProc export)
+	nenetbN.dll			not-codec				nenetbN.dll: not a driver (no DriverProc export)
+	nenumN.dll			not-codec				nenumN.dll: not a driver (no DriverProc export)
+	netcpN.dll			fails				netcpN.dll: sslasock.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	nogavid.dll			fails				codecs/nogavid.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	npDivxPlayerPlugin.dll			fails				npDivxPlayerPlugin.dll: xpcom.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	npgnash.dll			fails				npgnash.dll: OPENGL32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	npican.dll			not-codec				npican.dll: not a driver (no DriverProc export)
+	nppl3260.dll			not-codec				nppl3260.dll: not a driver (no DriverProc export)
+	npqtplugin.dll			not-codec				npqtplugin.dll: not a driver (no DriverProc export)
+	npqtplugin2.dll			not-codec				npqtplugin2.dll: not a driver (no DriverProc export)
+	npqtplugin3.dll			not-codec				npqtplugin3.dll: not a driver (no DriverProc export)
+	npqtplugin4.dll			not-codec				npqtplugin4.dll: not a driver (no DriverProc export)
+	npqtplugin5.dll			not-codec				npqtplugin5.dll: not a driver (no DriverProc export)
+	npqtplugin6.dll			not-codec				npqtplugin6.dll: not a driver (no DriverProc export)
+	nprpjplug.dll			not-codec				nprpjplug.dll: not a driver (no DriverProc export)
+	nprvc32.dll			fails				nprvc32.dll: OLCMCC.DLL: OLCMOVIE.DLL: codecs/Rvc32.dll: bad PE file: section '.reloc' raw data runs past the end of the file
+	npvlc.dll			not-codec				npvlc.dll: not a driver (no DriverProc export)
+	nripxN.dll			not-codec				nripxN.dll: not a driver (no DriverProc export)
+	nrnetbN.dll			not-codec				nrnetbN.dll: not a driver (no DriverProc export)
+	nrnetwN.dll			not-codec				nrnetwN.dll: not a driver (no DriverProc export)
+	nsDialogs.dll			not-codec				nsDialogs.dll: not a driver (no DriverProc export)
+	nsRandom.dll			not-codec				nsRandom.dll: not a driver (no DriverProc export)
+	nspr4.dll			not-codec				nspr4.dll: not a driver (no DriverProc export)
+	nsv_coder_vp61.dll			not-codec				nsv_coder_vp61.dll: not a driver (no DriverProc export)
+	nsv_coder_vp62.dll			not-codec				nsv_coder_vp62.dll: not a driver (no DriverProc export)
+	nsvideo.dll	VfW	NSVI	round-trip	39.80	4738.2		
+	ntau3260.dll			not-codec				ntau3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ntcodec.dll	VfW	nt00	round-trip	75.02	60003.8		
+	ntlmauth.dll			not-codec				ntlmauth.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	objb3201.dll			not-codec				objb3201.dll: not a driver (no DriverProc export)
+	objectps.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from objectps.dll+0x30b2
+	ogg.dll			not-codec				ogg.dll: not a driver (no DriverProc export)
+	oggds.dll			fails				oggds.dll: ogg.dll: no export named ogg_stream_clear
+	oggfformat.dll			not-codec				oggfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	old-WMVDECOD.DLL	DMO	vdec	decodes	70.74			decodes the sample wmv1 ('WMV1') close to its reference
+	openquicktimelib.dll			not-codec				openquicktimelib.dll: not a driver (no DriverProc export)
+	packed.dll			fails				packed.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	pacplin.dll			not-codec				pacplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	parsedatapacket.dll			not-codec				parsedatapacket.dll: not a driver (no DriverProc export)
+	pclepim1.dll	VfW	PIM1	decoder				decodes only
+	pdcompN.dll			not-codec				pdcompN.dll: not a driver (no DriverProc export)
+	pdframeN.dll			not-codec				pdframeN.dll: not a driver (no DriverProc export)
+	pdgenxferfsys.dll			not-codec				pdgenxferfsys.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pdh.dll			not-codec				pdh.dll: not a driver (no DriverProc export)
+	pdi.dll			not-codec				pdi.dll: not a driver (no DriverProc export)
+	pdmodemN.dll			not-codec				pdmodemN.dll: not a driver (no DriverProc export)
+	pdreliN.dll			not-codec				pdreliN.dll: not a driver (no DriverProc export)
+	pdtapiN.dll			not-codec				pdtapiN.dll: not a driver (no DriverProc export)
+	pim2null.ax	DirectShow	venc	fails				encode: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	playm4.dll			not-codec				playm4.dll: not a driver (no DriverProc export)
+	plus3260.dll			not-codec				plus3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	plusplin.dll			not-codec				plusplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pmjpeg32.dll	VfW	MJPG	round-trip	37.94	2298.4		
+	pmpsplitter.ax	DirectShow		not-codec				no video or audio codec
+	pnapin.dll			fails				pnapin.dll: PNIPCN.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	pncrt.dll			not-codec				pncrt.dll: not a driver (no DriverProc export)
+	pndx5016.dll			fails				codecs/pndx5016.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	pndx5032.dll			fails				pndx5032.dll: a Windows 9x DLL that runs through a 16-bit one (it imports ThunkConnect32, for thunks); only 32-bit code runs here
+	pnen3260.dll			not-codec				pnen3260.dll: not a driver (no DriverProc export)
+	pngu3266.dll			not-codec				pngu3266.dll: not a driver (no DriverProc export)
+	pngu3267.dll			not-codec				pngu3267.dll: not a driver (no DriverProc export)
+	pnrs3260.dll			not-codec				pnrs3260.dll: not a driver (no DriverProc export)
+	pnvi3260.dll			not-codec				pnvi3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pnxr3260.dll			not-codec				pnxr3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	portabledeviceapi.dll			crash				unimplemented function SHLWAPI.dll!#437 called from portabledeviceapi.dll+0x28a4c
+	portabledeviceclassextension.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from portabledeviceclassextension.dll+0x2499
+	portabledevicetypes.dll			fails				portabledevicetypes.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	portabledevicewiacompat.dll			fails				portabledevicewiacompat.dll: wiaservc.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	portabledevicewmdrm.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from portabledevicewmdrm.dll+0x5f89
+	ppff3260.dll			not-codec				ppff3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	psiv.dll	VfW	PSIV	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); YUV42232.DLL 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image
+	pthreadGC2.dll			not-codec				pthreadGC2.dll: not a driver (no DriverProc export)
+	pthreadVC2.dll			not-codec				pthreadVC2.dll: not a driver (no DriverProc export)
+	pva_dmx.ax	DirectShow		not-codec				no video or audio codec
+	pvljpg20.dll	VfW	pimj	round-trip	26.35	38241.1		
+	pvmjpg21.dll	VfW	mjpg	round-trip	24.82	950.5		
+	pvwv220.dll	VfW	PVW2	round-trip	25.26	1032.3		
+	px.dll			not-codec				px.dll: not a driver (no DriverProc export)
+	pxafs.dll			not-codec				pxafs.dll: not a driver (no DriverProc export)
+	pxcb3210.dll			not-codec				pxcb3210.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pxcg3260.dll			not-codec				pxcg3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pxcj3260.dll			not-codec				pxcj3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pxcp3260.dll			not-codec				pxcp3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	pxdrv.dll			not-codec				pxdrv.dll: not a driver (no DriverProc export)
+	pxmas.dll			not-codec				pxmas.dll: not a driver (no DriverProc export)
+	pxsfs.dll			not-codec				pxsfs.dll: not a driver (no DriverProc export)
+	pxwave.dll			not-codec				pxwave.dll: not a driver (no DriverProc export)
+	python24.dll			not-codec				python24.dll: not a driver (no DriverProc export)
+	pzjpeg32.dll	VfW	ZJPG	round-trip	32.11	2298.4		
+	qasf.dll	DirectShow		not-codec				no video or audio codec
+	qcap.dll	DirectShow		not-codec				no video or audio codec
+	qclp.dll			not-codec				qclp.dll: a Helix audio decoder, which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	qdv.dll	DirectShow	venc vdec	round-trip	15.57	24000.0		decodes at 720x480; measured on its top-left 320x240
+	qpeg32.dll	VfW	QPEG	decoder				decodes only
+	qstereo.dll			not-codec				qstereo.dll: not a driver (no DriverProc export)
+	qtmlClient.dll			not-codec				qtmlClient.dll: not a driver (no DriverProc export)
+	quserex.dll			not-codec				quserex.dll: not a driver (no DriverProc export)
+	r3tffplin.dll			not-codec				r3tffplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	r3trndr.dll			not-codec				r3trndr.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ra32clv1.dll			not-codec				ra32clv1.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	raac.dll	Real	adec	decoder				decodes audio only
+	racode64.ax	DirectShow	venc vdec	encodes	9.71	23040.0		encodes, but no decoder here reads it back (decode auto gives 9.7 dB)
+	racodec.ax	DirectShow	venc vdec	encodes	9.71	23040.0		encodes, but no decoder here reads it back (decode auto gives 9.7 dB)
+	ralf.dll			not-codec				ralf.dll: a Helix audio decoder, which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	ramf3260.dll			not-codec				ramf3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ramfformat.dll			not-codec				ramfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ramr3260.dll			not-codec				ramr3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ramrender.dll			not-codec				ramrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rare3260.dll			not-codec				rare3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rarender.dll			not-codec				rarender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ravi32.dll	VfW	RAVI	fails				encode: the codec asked ICCompressorChoose [RAVI[Custom] Choose CODEC] 100 times without taking the answer: it may want a compressor of its own choosing; set VFW_COMPRESSOR to a FOURCC it takes
+	ravi_32.dll	VfW	RAV_	fails				encode: the codec asked ICCompressorChoose [RAVI[Custom] Choose CODEC] 100 times without taking the answer: it may want a compressor of its own choosing; set VFW_COMPRESSOR to a FOURCC it takes
+	raylightCodec.dll	VfW	RAYL	fails				encode: ICM_COMPRESS_BEGIN: ICERR_BADFORMAT; it looked for the registry key HKLM\Software\DVFILM\VFW Encoder/Decoder\RAYL, which isn't set: its own software (or hardware's) may need to be installed, or the key seeded in the registry file
+	realmediasplitter,1.ax	DirectShow	aenc	fails				encode: the DirectShow filter takes neither PCM s16, 1 channel, 8000 Hz nor any other PCM of its channels and rate
+	realmediasplitter,2.ax	DirectShow	aenc	fails				encode: the DirectShow filter takes neither PCM s16, 1 channel, 8000 Hz nor any other PCM of its channels and rate
+	recf3260.dll			not-codec				recf3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	reclock.ax	DirectShow		not-codec				no video or audio codec
+	rmff3260.dll			not-codec				rmff3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rmfformat.dll			not-codec				rmfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rmoc3260.dll	DirectShow		fails				codecs/rmoc3260.dll: no DirectShow filters or DMOs discovered
+	rmp4.dll	VfW	RMP4	encodes	5.94	2584.5		encodes, but no decoder here reads it back (decode auto gives 5.9 dB)
+	rmxfpln.dll			not-codec				rmxfpln.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rmxrend.dll			not-codec				rmxrend.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rn5a3260.dll			not-codec				rn5a3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rn5auth.dll			not-codec				rn5auth.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rnco3260.dll			not-codec				rnco3260.dll: not a driver (no DriverProc export)
+	rnlt3260.dll			not-codec				rnlt3260.dll: not a driver (no DriverProc export)
+	rpau3260.dll	DirectShow		fails				codecs/rpau3260.dll: no DirectShow filters or DMOs discovered
+	rpcl3260.dll			not-codec				rpcl3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rpds3260.dll			fails				rpds3260.dll has no DllRegisterServer
+	rpgu3260.dll			not-codec				rpgu3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rppr3260.dll			not-codec				rppr3260.dll: not a driver (no DriverProc export)
+	rpshell.dll	DirectShow		fails				codecs/rpshell.dll: no DirectShow filters or DMOs discovered
+	rpun3260.dll			not-codec				rpun3260.dll: not a driver (no DriverProc export)
+	rput3260.dll			not-codec				rput3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rpwe3260.dll			not-codec				rpwe3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rricm.dll			fails				rricm.dll: the driver refused DRV_LOAD; it looked for the registry keys HKLM\Software\Matrox\RRPath, HKLM\Software\MATROX\RainbowRunner\ICM, which aren't set: its own software (or hardware's) may need to be installed, or the keys seeded in the registry file
+	rt32cmp.dll			not-codec				rt32cmp.dll: not a driver (no DriverProc export)
+	rt32dcmp.dll			not-codec				rt32dcmp.dll: not a driver (no DriverProc export)
+	rtff3260.dll			not-codec				rtff3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rtfformat.dll			not-codec				rtfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rtmjpgcdc.dll	VfW	mjpa	round-trip	37.37	2198.9		
+	rtre3260.dll			not-codec				rtre3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rtrender.dll			not-codec				rtrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rududu.ax	DirectShow	vdec	decoder				decodes only; given Rududu.dll 'RUD0': 13.7 dB
+	rushdll.dll	VfW	RuSH	round-trip	inf	30732.6		
+	rv10.dll			not-codec				rv10.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv103260.dll			not-codec				rv103260.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv20.dll			not-codec				rv20.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv203260.dll			not-codec				rv203260.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv30.dll			not-codec				rv30.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv303260.dll			not-codec				rv303260.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv40.dll			not-codec				rv40.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rv403260.dll			not-codec				rv403260.dll: a RealPlayer plug-in (PNCodec), which seance doesn't host; it hosts RealPlayer's RV20toYUV420, RV40toYUV420 and RADecode codecs
+	rvre3260.dll			not-codec				rvre3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	rvrender.dll			not-codec				rvrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	saslANONYMOUS.dll			not-codec				saslANONYMOUS.dll: not a driver (no DriverProc export)
+	saslCRAMMD5.dll			not-codec				saslCRAMMD5.dll: not a driver (no DriverProc export)
+	saslDIGESTMD5.dll			not-codec				saslDIGESTMD5.dll: not a driver (no DriverProc export)
+	saslLOGIN.dll			not-codec				saslLOGIN.dll: not a driver (no DriverProc export)
+	saslNTLM.dll			not-codec				saslNTLM.dll: not a driver (no DriverProc export)
+	saslPLAIN.dll			not-codec				saslPLAIN.dll: not a driver (no DriverProc export)
+	saslSASLDB.dll			not-codec				saslSASLDB.dll: not a driver (no DriverProc export)
+	scdec.dll	DMO	vdec	decoder				decodes only
+	scmctrl.dll			not-codec				scmctrl.dll: not a driver (no DriverProc export)
+	scmpack.dll	DirectShow	venc vdec adec	crash				encode: none of its 2 video encoders works; with --clsid {F683B0C4-AF99-4B62-87B1-947C1075EF4F}: crash: SIGSEGV at scmpack.dll+0x16a29c, accessing 0x8510c48b in IPin::ReceiveConnection(0) of scmpack.dll
+	scpr.dll	VfW	SCPR	round-trip	75.02	28683.8		
+	scriptN.dll			not-codec				scriptN.dll: not a driver (no DriverProc export)
+	scrvid.dll	VfW	ZDSV	decoder				decodes only; given msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 bytes (ICERR_BADFORMAT); lagarith.dll 'LAGS': the codec doesn't decompress 320x240, 12 bits, 'LAGS', image 115200 bytes, 4 bytes of extra data (ICERR_BADFORMAT)
+	sdpp3260.dll			not-codec				sdpp3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	sdpplin.dll			not-codec				sdpplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	sdvvd.ax	DirectShow	vdec	decoder				decodes only; given dvsd 'dvsd': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); dvc.dll 'dvsd': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED)
+	security.dll			not-codec				security.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	setu3270.dll			not-codec				setu3270.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	shoutcastsource.ax	DirectShow		not-codec				no video or audio codec
+	siaviref.dll	VfW	SIRF	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	simplepump.ax	DirectShow		not-codec				no video or audio codec
+	sipr.dll	Real	adec	decoder				decodes audio only
+	sipr3260.dll	Real	adec	decoder				decodes audio only
+	sirenacm.dll	ACM	Messenger Audio Codec	decoder				decodes audio only
+	sldv.dll	VfW	SLDV	round-trip	50.40	24000.0	--scale 720x480	
+	slif.dll	VfW	Y16A	fails				encode: ICM_COMPRESS_BEGIN: ICERR_BADFORMAT (and ICM_COMPRESS_QUERY: ICERR_BADFORMAT)
+	slmj.dll	VfW	SLMJ	round-trip	45.63	7527.5		
+	smlf3260.dll			not-codec				smlf3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smlfformat.dll			not-codec				smlfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smlr3260.dll			not-codec				smlr3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smlrender.dll			not-codec				smlrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smmr3260.dll			not-codec				smmr3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smmrender.dll			not-codec				smmrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smpl3260.dll			not-codec				smpl3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smplfsys.dll			not-codec				smplfsys.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	smv2dshow.dll	DirectShow	vdec	decoder				decodes only
+	smv2vfw.dll	VfW	SMV2	round-trip	13.59	2228.3		
+	sonydv.dll	VfW	dvsd	round-trip	50.10	24000.0	--scale 720x480	
+	sonydvau.dll			not-codec				sonydvau.dll: not a driver (no DriverProc export)
+	sonydvm2.dll			not-codec				sonydvm2.dll: not a driver (no DriverProc export)
+	sonydvvd.dll			not-codec				sonydvvd.dll: not a driver (no DriverProc export)
+	sonydvve.dll			not-codec				sonydvve.dll: not a driver (no DriverProc export)
+	sp4x_32.dll	VfW	SP4X	decoder				decodes only
+	sp5x_32.dll	VfW	SP5X	decoder				decodes only
+	sp6x_32.dll	VfW	SP6X	decoder				decodes only
+	ssleay32.dll			not-codec				ssleay32.dll: not a driver (no DriverProc export)
+	streamdrivethru.ax	DirectShow		not-codec				no video or audio codec
+	stubdrm.dll			not-codec				stubdrm.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	subtitlesource.ax	DirectShow		not-codec				no video or audio codec
+	swcdvvfw.dll	DirectShow		fails				codecs/swcdvvfw.dll: no DirectShow filters or DMOs discovered
+	swcjpegvfw.dll	DirectShow		fails				codecs/swcjpegvfw.dll: no DirectShow filters or DMOs discovered
+	swcmpegvfw.dll	DirectShow		fails				codecs/swcmpegvfw.dll: no DirectShow filters or DMOs discovered
+	swfformat.dll			not-codec				swfformat.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	swfrender.dll			not-codec				swfrender.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	swscale-2.dll			not-codec				swscale-2.dll: not a driver (no DriverProc export)
+	sync2async.ax	DirectShow		not-codec				no video or audio codec
+	tcl84.dll			crash				unimplemented function ntdll.dll!NtCreateEvent called from cygwin1.dll+0x6e321
+	tclpip84.dll			fails				codecs/tclpip84.dll: not a DLL
+	tdcommN.dll			not-codec				tdcommN.dll: not a driver (no DriverProc export)
+	tdnetbN.dll			not-codec				tdnetbN.dll: not a driver (no DriverProc export)
+	tekyuv.dll	VfW	S422	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	tfilesys.dll			not-codec				tfilesys.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	theorarend.dll			not-codec				theorarend.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	tk84.dll			fails				tk84.dll: IMM32.DLL: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	tm20dec.ax	DirectShow	vdec	decoder				decodes only
+	tm2Xdec.ax	DirectShow	vdec	decoder				decodes only
+	tm2x.dll	VfW	TM2X	fails				encode: ICM_COMPRESS, frame 0: ICERR_CUSTOM-2147417713; it looked for ODBC32.dll, MFC42LOC.DLL, which aren't here (add their directory to VFW_PATH); it looked for the registry key HKLM\Software\Duck\VFW Encoder/Decoder\TM2X, which isn't set: its own software (or hardware's) may need to be installed, or the key seeded in the registry file
+	tokf3260.dll			not-codec				tokf3260.dll: not a driver (no DriverProc export)
+	tokr3260.dll			not-codec				tokr3260.dll: not a driver (no DriverProc export)
+	tr2032.dll	VfW	TR20	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	tre.dll			not-codec				tre.dll: not a driver (no DriverProc export)
+	tsbyuv.dll	VfW	Y411	decoder				decodes only
+	tsc2_codec32.dll	VfW	tsc2	fails				encode: ICM_COMPRESS_BEGIN: ICERR_INTERNAL; it looked for the registry key HKCU\Software\TechSmith\TSC2, which isn't set: its own software (or hardware's) may need to be installed, or the key seeded in the registry file
+	tsccvid.dll	VfW	tscc	fails				encode: ICM_COMPRESS_BEGIN: ICERR_INTERNAL
+	tsd32.dll			not-codec				tsd32.dll: not a driver (no DriverProc export)
+	tvqdec.dll			not-codec				tvqdec.dll: not a driver (no DriverProc export)
+	twebbrowse.dll			not-codec				twebbrowse.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	ubv263d+.ax	DirectShow		not-codec				no video or audio codec
+	ubvmp4d.dll	VfW	UMP4	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	udpcomm.dll			not-codec				udpcomm.dll: not a driver (no DriverProc export)
+	ultimo.dll	VfW	ULTI	decoder				decodes only; given yuy2 'YUY2': the codec doesn't decompress 320x240, 16 bits, 'YUY2', image 153600 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); yvyu 'YVYU': the codec doesn't decompress 320x240, 16 bits, 'YVYU', image 153600 bytes (ICERR_BADFORMAT); msvc 'MSVC': the codec doesn't decompress 320x240, 16 bits, 'MSVC', image 153600 
+	unicows.dll			fails				unicows.dll: MPR.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	unrar.dll			not-codec				unrar.dll: not a driver (no DriverProc export)
+	updspapi.dll			fails				updspapi.dll: MPR.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	utv_core.dll			not-codec				utv_core.dll: not a driver (no DriverProc export)
+	utv_dmo.dll	DMO	venc vdec	encodes	7.33	19860.2	--clsid {41524C55-E991-460D-840B-C1C6497457EF}	encodes, but no decoder here reads it back (decode auto gives 7.3 dB)
+	utv_vcm.dll	VfW	ULRA	round-trip	75.02	19860.2		
+	uyvy.dll	VfW	VDTZ	round-trip	43.41	30720.0		
+	v2k2_dec.dll			not-codec				v2k2_dec.dll: not a driver (no DriverProc export)
+	v2kdspde.dll			not-codec				v2kdspde.dll: not a driver (no DriverProc export)
+	v2kdspen.dll			not-codec				v2kdspen.dll: not a driver (no DriverProc export)
+	vVfmAmx.ax			fails				codecs/vVfmAmx.ax: DllRegisterServer failed (E_FAIL)
+	vatee.ax	DirectShow		not-codec				no video or audio codec
+	vcmimm4.dll	VfW	IMM4	decoder				decodes only
+	vcmimm5.dll	VfW	IMM5	decoder				decodes only; given mjpg 'MJPG': the codec doesn't decompress 320x240, 24 bits, 'MJPG', image 230400 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); mpeg4_XVID 'XVID': the codec doesn't decompress 320x240, 24 bits, 'XVID', image 230400 bytes (ICERR_BADFORMAT); h263 'H263': the codec doesn't decompress 352x288, 24 bits, 'H263', image 3
+	vcmimm6.dll	VfW	IMM6	decoder				decodes only; given mjpg 'MJPG': the codec doesn't decompress 320x240, 24 bits, 'MJPG', image 230400 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); mpeg4_XVID 'XVID': the codec doesn't decompress 320x240, 24 bits, 'XVID', image 230400 bytes (ICERR_BADFORMAT); mpeg4_DIVX 'DIVX': the codec doesn't decompress 320x240, 24 bits, 'DIVX', i
+	vcmimm6_2.dll	VfW	IMM6	decoder				decodes only; given mjpg 'MJPG': the codec doesn't decompress 320x240, 24 bits, 'MJPG', image 230400 bytes (ICERR_BADFORMAT); uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); mpeg4_XVID 'XVID': the codec doesn't decompress 320x240, 24 bits, 'XVID', image 230400 bytes (ICERR_BADFORMAT); mpeg4_DIVX 'DIVX': the codec doesn't decompress 320x240, 24 bits, 'DIVX', i
+	vct3216.dll			not-codec				vct3216.dll: not a driver (no DriverProc export)
+	vdcamN.dll			not-codec				vdcamN.dll: not a driver (no DriverProc export)
+	vdcmn.dll			not-codec				vdcmn.dll: not a driver (no DriverProc export)
+	vdcom30n.dll			not-codec				vdcom30n.dll: not a driver (no DriverProc export)
+	vdcpm30N.dll			fails				vdcpm30N.dll: MPR.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	vdvframe.dll			not-codec				vdvframe.dll: not a driver (no DriverProc export)
+	vfwbw.dll	VfW	BW00	crash				encode: crash: SIGFPE at vfwbw.dll+0x3733 in DriverProc(ICM_COMPRESS) of vfwbw.dll
+	vgmbgr.ax	DirectShow	vdec	decoder				decodes only
+	vgmv2k2dx.ax	DirectShow	vdec	decoder				decodes only
+	vgndvido.dll			not-codec				vgndvido.dll: not a driver (no DriverProc export)
+	vgpix32d.dll	VfW	VGPX	decoder				decodes only; given uyvy 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT); YUV42232.DLL 'UYVY': the codec doesn't decompress 320x240, 16 bits, 'UYVY', image 153600 bytes (ICERR_BADFORMAT)
+	videc.dll			fails				codecs/videc.dll: a 16-bit Windows (NE) file, as Windows 3.x used; only 32-bit (i386 PE) DLLs run
+	vidm.dll	VfW	VIDM	round-trip	26.50	777.0		
+	vidmdec.ax	DirectShow	vdec	decoder				decodes only
+	vidp3260.dll			not-codec				vidp3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	vidplin.dll			not-codec				vidplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	vidsite.dll			not-codec				vidsite.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	vise32ex.dll			not-codec				vise32ex.dll: not a driver (no DriverProc export)
+	vmnc.dll	VfW	VMnc	fails				encode: the codec takes neither I420 nor any standard format at 320x240
+	vorbisenc.dll			not-codec				vorbisenc.dll: not a driver (no DriverProc export)
+	vorbisrend.dll			not-codec				vorbisrend.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	voxmsdec.ax	DirectShow	adec	decoder				decodes audio only
+	voxmvdec.ax	DirectShow	adec	decoder				decodes audio only
+	vp31vfw.dll	VfW	VP31	crash		200.6		decode: crash: SIGSEGV at 0x80808080, accessing 0x80808080 [sp+0] vp31vfw.dll+0x15753
+	vp31vfw.exe.dll	VfW	VP31	crash		200.6		decode: free(): invalid next size (normal)
+	vp4vfw.dll	VfW	VP40	round-trip	42.72	4510.6		
+	vp5ra.dll			not-codec				codecs/vp5ra.dll: not a PE file: no PE signature
+	vp5rfile.dll			not-codec				codecs/vp5rfile.dll: not a PE file: no PE signature
+	vp5rv.dll			not-codec				codecs/vp5rv.dll: not a PE file: no PE signature
+	vp5vfw.dll	VfW	VP50	fails				encode: ICM_COMPRESS_BEGIN: ICERR_BADFORMAT; it looked for the registry key HKLM\Software\On2 Technologies\VFW Encoder/Decoder Settings\VP50, which isn't set: its own software (or hardware's) may need to be installed, or the key seeded in the registry file
+	vp6vfw.dll	VfW	VP62	round-trip	36.95	560.2		
+	vp7vfw.dll	VfW	VP70	round-trip	37.66	254.6		
+	vq680JPG.dll			not-codec				vq680JPG.dll: not a driver (no DriverProc export)
+	vqsetup.dll			not-codec				vqsetup.dll: not a driver (no DriverProc export)
+	vsfilter,1.dll	DirectShow	venc	fails				encode: none of its 2 video encoders works; with --clsid {93A22E7A-5091-45EF-BA61-6DA26156A5D0}: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	vsfilter,2.dll	DirectShow	venc	fails				encode: none of its 2 video encoders works; with --clsid {93A22E7A-5091-45EF-BA61-6DA26156A5D0}: encoder takes neither I420 nor any standard input format (nor at any size from 352x288 to 1920x1080)
+	vsrcplin.dll			not-codec				vsrcplin.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	vsrlocal.dll			not-codec				vsrlocal.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	vsscodec.dll	VfW	VSSV	round-trip	21.21	457.4		
+	vssconf.dll			not-codec				vssconf.dll: not a driver (no DriverProc export)
+	vsscore.dll			not-codec				vsscore.dll: not a driver (no DriverProc export)
+	vssh264.dll			fails				vssh264.dll: vssh264core.dll: vssh264enc.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	vssh264core.dll			fails				vssh264core.dll: vssh264enc.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	vssh264dec.dll			not-codec				vssh264dec.dll: not a driver (no DriverProc export)
+	vsshdsd.dll	DirectShow	vdec	decoder				decodes only; given h264_H264 'H264': the DirectShow filter gave no frames for the 10 it was given; BV264.dll 'H264': the DirectShow filter gave no frames for the 10 it was given
+	vsshvfw.dll			fails				vsshvfw.dll: DllMain(DLL_PROCESS_ATTACH) failed
+	vsslight.dll	VfW	VSSV	round-trip	36.89	363.0		
+	vssv.ax	DirectShow	vdec	decodes	57.39			decodes what vsslight.dll made ('VSSV') close to how its own decoder does
+	vsswlt.dll			fails				vsswlt.dll: vsswltconf.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	vstplay2.dll			fails				vstplay2.dll: LZ32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	vstplays.dll			not-codec				vstplays.dll: not a driver (no DriverProc export)
+	vtaccess.dll			not-codec				vtaccess.dll: not a driver (no DriverProc export)
+	vtsreader.ax	DirectShow		not-codec				no video or audio codec
+	vxblock.dll			not-codec				vxblock.dll: not a driver (no DriverProc export)
+	vxtr.dll			fails				vxtr.dll: ENC263.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	wavdest.ax	DirectShow		not-codec				no video or audio codec
+	wavedec.ax	DirectShow		not-codec				no video or audio codec
+	wavelet.dll	VfW	ADV1	round-trip	40.15	3816.8		
+	wdfapi.dll	DirectShow		fails				codecs/wdfapi.dll: no DirectShow filters or DMOs discovered
+	wfcwinN.dll			not-codec				wfcwinN.dll: not a driver (no DriverProc export)
+	windivx.ax	DirectShow	vdec	decodes	65.25			decodes the sample div3 ('DIV3') close to its reference
+	wma.dll			not-codec				wma.dll: not a driver (no DriverProc export)
+	wma9dmod.dll	DMO	adec	decoder				decodes audio only
+	wmadmod.dll	DMO	adec	decoder				decodes audio only; given wma1 '0x0160': codecs/wmadmod.dll has no single audio decoder (VFW_E_DUPLICATE_NAME); wma2 '0x0161': codecs/wmadmod.dll has no single audio decoder (VFW_E_DUPLICATE_NAME)
+	wmadmoe.dll	DMO	aenc	fails				encode: the DMO takes neither PCM s16, 1 channel, 8000 Hz nor any other PCM of its channels and rate
+	wmasf.dll			not-codec				wmasf.dll: not a driver (no DriverProc export)
+	wmdmlog.dll	DirectShow		fails				codecs/wmdmlog.dll: no DirectShow filters or DMOs discovered
+	wmdmps.dll			crash				unimplemented function RPCRT4.dll!NdrDllRegisterProxy called from wmdmps.dll+0x6cfc
+	wmdrmdev.dll			not-codec				wmdrmdev.dll: not a driver (no DriverProc export)
+	wmdrmnet.dll			not-codec				wmdrmnet.dll: not a driver (no DriverProc export)
+	wmdrmsdk.dll	DirectShow		fails				codecs/wmdrmsdk.dll: no DirectShow filters or DMOs discovered
+	wmidx.dll			not-codec				wmidx.dll: not a driver (no DriverProc export)
+	wmnetmgr.dll	DirectShow		fails				codecs/wmnetmgr.dll: no DirectShow filters or DMOs discovered
+	wms10dmod.dll	DMO	vdec	decoder				decodes only
+	wmsdmod.dll	DirectShow		fails				codecs/wmsdmod.dll: no DirectShow filters or DMOs discovered
+	wmsdmoe2.dll	DirectShow		fails				codecs/wmsdmoe2.dll: no DirectShow filters or DMOs discovered
+	wmspdmod.dll	DMO	adec	decoder				decodes audio only
+	wmspdmoe.dll	DMO	aenc	fails				encode: at sample 0: E_FAIL
+	wmv10dmod.dll	DMO	vdec	decodes	50.22			decodes the sample wmv1 ('WMV1') close to its reference
+	wmv8dmod.dll	DMO	vdec	decoder				decodes only; given wmv2 'WMV2': frame 0: E_FAIL
+	wmv8ds32.ax	DirectShow	vdec	decoder				decodes only; given wmv2 'WMV2': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED)
+	wmv9dmod.dll	DMO	vdec	decodes	75.64			decodes what wmv9vcm.dll made ('WMV3') close to how its own decoder does
+	wmv9vcm.dll	VfW	WMV3	round-trip	36.87	435.7		
+	wmvadvd.dll	DirectShow		fails				codecs/wmvadvd.dll: no DirectShow filters or DMOs discovered
+	wmvcore.dll			not-codec				wmvcore.dll: not a driver (no DriverProc export)
+	wmvdecod.dll	DMO	vdec	decodes	70.74			decodes the sample wmv1 ('WMV1') close to its reference
+	wmvdmod.dll	DirectShow		fails				codecs/wmvdmod.dll: no DirectShow filters or DMOs discovered
+	wmvdmoe2.dll	DirectShow		fails				codecs/wmvdmoe2.dll: no DirectShow filters or DMOs discovered
+	wmvds32.ax	DirectShow	vdec	decoder				decodes only; given wmv1 'WMV1': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED)
+	wmvdspa.dll	DMO		not-codec				no video or audio codec
+	wmvencod.dll	DMO	venc	round-trip	38.29	1390.8		decoded by another codec here (decode auto): its own DLL doesn't decode it
+	wmvsdecd.dll	DMO	vdec	decoder				decodes only
+	wmvsencd.dll	DMO	venc	round-trip				no frames to compare
+	wmvxencd.dll	DMO	venc	encodes	5.93	1946.0		encodes, but no decoder here reads it back (decode auto gives 5.9 dB)
+	wnpapi32.dll			not-codec				wnpapi32.dll: not a driver (no DriverProc export)
+	wnvplay1.dll	VfW	WNV1	decoder				decodes only; given yuy2 'YUY2': 17.1 dB; kdvyv12.dll 'YV12': 5.7 dB
+	wnvwinx.dll	VfW	WINX	round-trip	31.65	1790.1		
+	wpd_ci.dll			fails				wpd_ci.dll: WTSAPI32.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	wpdconns.dll	DirectShow		fails				codecs/wpdconns.dll: no DirectShow filters or DMOs discovered
+	wpdinstallutil.dll			not-codec				wpdinstallutil.dll: not a driver (no DriverProc export)
+	wpdmtp.dll	DirectShow		fails				codecs/wpdmtp.dll: no DirectShow filters or DMOs discovered
+	wpdmtpdr.dll	DirectShow		fails				codecs/wpdmtpdr.dll: no DirectShow filters or DMOs discovered
+	wpdmtpus.dll	DirectShow		fails				codecs/wpdmtpus.dll: no DirectShow filters or DMOs discovered
+	wpdshext.dll			fails				wpdshext.dll: UxTheme.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	wpdshserviceobj.dll			fails				wpdshserviceobj.dll: WINHTTP.dll: not found (searched the importer's directory, $VFW_PATH and the current directory)
+	wpdsp.dll	DirectShow		fails				codecs/wpdsp.dll: no DirectShow filters or DMOs discovered
+	wtvc.DLL	VfW	WTVC	round-trip	75.02	49217.9		
+	wv32vfw.dll	VfW	SMSV	round-trip	33.18	491.0		
+	wvc1dmod.dll	DMO	vdec	decoder				decodes only
+	xanlib.dll	VfW	Xxan	decoder				decodes only
+	xcygwin1.dll			not-codec				xcygwin1.dll: not a driver (no DriverProc export)
+	xfcodec.dll	VfW	XFR1	round-trip	26.85	12012.8		
+	xmlp3261.dll			not-codec				xmlp3261.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	xvid.ax	DirectShow	vdec	decoder				decodes only; given mpeg4_XVID 'XVID': 21.9 dB; mpeg4_DIVX 'DIVX': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); mpeg4_DX50 'DX50': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED); DivX_ul.dll 'DX50': no suitable DirectShow filter output format (VFW_E_TYPE_NOT_ACCEPTED)
+	xvidcore.dll			not-codec				xvidcore.dll: not a driver (no DriverProc export)
+	xvidvfw.dll	VfW	XVID	round-trip	28.82	697.0		
+	yuv2rgb.dll			not-codec				yuv2rgb.dll: not a driver (no DriverProc export)
+	zerocodec.dll	VfW	ZECO	round-trip	inf	13852.1		
+	zipf3260.dll			not-codec				zipf3260.dll: a RealPlayer renderer plug-in (it exports RMACreateInstance), part of the player, not a codec
+	zlib-1.dll			not-codec				zlib-1.dll: not a driver (no DriverProc export)
+	zlib1.dll			not-codec				zlib1.dll: not a driver (no DriverProc export)
+	zlibwapi.dll			not-codec				zlibwapi.dll: not a driver (no DriverProc export)
+	zmbv.dll	VfW	ZMBV	fails				encode: the codec takes neither I420 nor any standard format at 320x240

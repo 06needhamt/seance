@@ -1,0 +1,241 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Codec Archive Sweep</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab inventory of 1,762 DLLs
+   IDEA a lab poster / specimen sheet: every codec is one tile in a tray
+   PICTURE a unit grid of 498 codec tiles coloured by seance outcome, with the counts beside it
+   COLOUR oxford blue band, white panels, blues for working, magenta for seance's own gaps, greys for other failures
+   TYPE Red Hat Display 700 + Red Hat Text
+   LAYOUT band: title+finding left, tile tray right on laptop; stacked on phone. Below: tabs, filters, paged table */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#070f26);--panel:light-dark(#ffffff,#0e1938);--ink:light-dark(#0f1630,#e8ecf7);--mute:light-dark(#5b6480,#9aa6c6);--rule:light-dark(#dfe3ee,#22305a);--band:light-dark(#0b1f4b,#0b1f4b);--bandink:#ffffff;--rt:light-dark(#1d4ed8,#5b8cff);--dc:light-dark(#3b82f6,#4f7fe0);--dl:light-dark(#9cc0fb,#2d4f99);--en:light-dark(#0e9fb8,#2bb7cf);--gap:#e0115f;--inv:light-dark(#5b6480,#8a93ad);--oth:light-dark(#c9cfdd,#36426a);--chip:light-dark(#eef1f8,#16244d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.top{background:var(--band);color:var(--bandink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(24px,4vw,52px))}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{display:grid;gap:28px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
+.hero h1{font-size:clamp(32px,4.4vw,50px);font-weight:700}
+.lede{font-size:17px;color:#cdd6ef;margin:14px 0 20px;max-width:46ch}
+.lede b{color:#fff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.fig1{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:10px 12px}
+.fig1 b{display:block;font:700 28px/1.1 "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+.fig1 span{font-size:13px;color:#cdd6ef}
+.tray{background:#fff;border-radius:10px;padding:14px;color:#0f1630}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11px,1fr));gap:2px}
+.tiles i{aspect-ratio:1;border-radius:2px;display:block;cursor:pointer}
+.tiles i:hover{outline:2px solid #0f1630}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:13px}
+.key span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.key em{width:11px;height:11px;border-radius:2px;display:inline-block}
+.tip{font-size:13px;color:#5b6480;margin-top:8px;min-height:1.5em}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button,.dl button,select,input{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:7px;padding:8px 12px;min-height:40px}
+.tabs button{cursor:pointer;font-weight:500}
+.tabs button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar input{flex:1 1 220px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.dl button{cursor:pointer;border-color:var(--gap);color:var(--gap);font-weight:700}
+.dl a{color:var(--mute);font-size:13px}
+.count{color:var(--mute);font-size:13px;margin-bottom:8px}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font:500 13px "Red Hat Text",sans-serif;color:var(--mute);text-align:left;padding:10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+th button:focus-visible{outline:2px solid var(--gap);outline-offset:2px;border-radius:3px}
+td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+td.f{font-weight:700;overflow-wrap:anywhere}
+td.w{color:var(--mute);font-size:13px;max-width:44ch}
+.fc{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap;color:#fff}
+.ok{color:var(--rt)}.no{color:var(--gap)}
+.yes{background:var(--rt)}.part{background:var(--dc)}.nof{background:var(--inv)}.unk{background:var(--oth);color:var(--ink)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;padding:12px}
+.pager button{font:inherit;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:7px;padding:6px 12px;cursor:pointer;min-height:36px}
+.plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.card h3{font-size:18px;margin:6px 0 8px}
+.card p{margin:0 0 8px;font-size:14px}
+.card .who{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.st{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;display:inline-block}
+.st.v{background:var(--rt);color:#fff}.st.p{background:var(--chip);color:var(--ink)}.st.i{background:var(--gap);color:#fff}.st.d{background:var(--rt);color:#fff}.st.h{background:var(--en);color:#fff}
+.note{font-size:13px;color:var(--mute);margin-top:18px;max-width:80ch}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:block}.stack thead tr{display:flex;flex-wrap:wrap;gap:4px 10px;border-bottom:1px solid var(--rule);padding-bottom:6px}.stack thead tr::before{content:"Sort by:";color:var(--mute);font-size:13px;padding:6px 0}.stack th{border:0}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px;max-width:none}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:500;flex:none}.dl{margin-left:0}}
+@media(prefers-reduced-motion:no-preference){.tiles i{transition:transform .12s}.tiles i:hover{transform:scale(1.5)}}
+</style>
+
+<section class="band top">
+  <div class="wrap hero">
+    <div>
+      <h1>373 of 498 codecs work in seance</h1>
+      <p class="lede">A sweep of the 1,762 DLLs in the December 2026 archive (seance <code>ae7b439</code>). Of the 125 that didn't work, <b>18 were seance's own gaps</b>. The rest are licence locks, missing vendor DLLs, 16-bit drivers or the codecs themselves. <b>113 working codecs</b> handle formats FFmpeg 9.1 can't decode. The fix plan is now implemented; the <b>After fixes</b> column gives each DLL's result in a second sweep, highlighted where it changed.</p>
+      <div class="figs" id="figs"></div>
+    </div>
+    <div class="tray">
+      <div class="tiles" id="tiles" aria-label="One tile per codec, coloured by outcome"></div>
+      <div class="key" id="key"></div>
+      <div class="tip" id="tip">Hover over or tap a tile to see the codec; click it to find it in the list.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-c" aria-selected="true">Codecs (498)</button>
+      <button role="tab" id="tab-s" aria-selected="false">Other DLLs (1,264)</button>
+      <button role="tab" id="tab-p" aria-selected="false">seance fix plan</button>
+    </div>
+
+    <div id="view-list">
+      <div class="bar">
+        <input id="q" type="search" placeholder="Search file, codec, FourCC, vendor, note…" aria-label="Search">
+        <select id="f1" aria-label="Filter"></select>
+        <select id="f2" aria-label="Filter"></select>
+        <div class="dl" id="dl">
+          <button id="dlc" type="button">Download codecs.csv</button>
+          <button id="dls" type="button">Download other-DLLs.csv</button>
+          <span id="dlmsg" class="count"></span>
+        </div>
+      </div>
+      <div class="count" id="count">Loading the list…</div>
+      <div class="panel scroll"><table class="stack" id="tbl"><thead></thead><tbody></tbody></table></div>
+      <div class="pager" id="pager"></div>
+    </div>
+
+    <div id="view-plan" hidden>
+      <div class="plan" id="plan"></div>
+      <p class="note">Every item is implemented and committed on branch <code>claude/admiring-davinci-mhk6lt</code>; <code>docs/CODEC_ZIP_2026_12_REPORT.md</code> has the details and the second sweep's numbers.</p>
+    </div>
+    <p class="note">FFmpeg column: FourCC and wave-format tags from <code>riff.c</code>, <code>isom_tags.c</code> and <code>rm.c</code>, with decoders from <code>allcodecs.c</code>, at tag n9.1. "Partial" means FFmpeg decodes only some of the codec's formats. FourCCs marked * are inferred from the product because the DLL never loaded. PSNR is the round trip against the 320x240 test clip; "lossless" means exact.</p>
+  </div>
+</section>
+
+<script>
+{
+const OUT={rt:['Round trip','var(--rt)'],dc:['Decodes (checked)','var(--dc)'],dl:['Decoder loads, unverified','var(--dl)'],en:['Encodes only','var(--en)'],gap:['seance / sweep gap','var(--gap)'],inv:['Open investigation','var(--inv)'],oth:['Other failure (licence, missing DLL, 16-bit, codec)','var(--oth)']};
+const outc=r=>r.s==='round-trip'?'rt':r.s==='decodes'?'dc':r.s==='decoder'?'dl':r.s==='encodes'?'en':['seance','sweep','sweep+codec'].includes(r.o)?'gap':r.o==='investigate'?'inv':'oth';
+const FAULT={ok:'Works',seance:'seance gap',sweep:'sweep/probe gap','sweep+codec':'sweep gap + codec limit',companion:'Missing companion DLL',licence:'Licence / trial lock','no-sample':'Needs a real sample',codec:'Codec behaviour','codec-crash':'Crash in codec code','16-bit':'16-bit',investigate:'Open investigation',container:'Needs non-AVI container',setup:'Needs vendor setup',hardware:'Needs hardware',other:'Other',corrupt:'Corrupt file','not-codec':'Not a codec'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PLAN=[
+ ['S1','Missing Win32/CRT functions that are called','d','Added BringWindowToTop, the secure CRT string and sprintf functions (_mbsnbcpy_s, wcsncpy_s, …), the metafile-bits functions and shlwapi IsOS. Morgan now reaches its trial lock; MFC 9 loads (the managed mfcm90 needs msvcm90).','m3jpeg32 m3jp2k32 M3JP2K322 mfc90* ltann12n portabledeviceapi'],
+ ['S2','Armadillo-style unpackers binding imports by name','d','GetProcAddress from the entry-point section counts as an unpacker when that section is not the first code section, plus the APIs Armadillo probes. cinevfw round-trips at 42.9 dB.','cinevfw cfencode cfhdenc2'],
+ ['S3','winmm mixer API + QueueUserAPC','d','The mixer* family (no devices) and QueueUserAPC. BASS loads.','bass basswma'],
+ ['S4','PE loader: last section cut short at EOF','d','Raw data clamped to the end of the file, as Windows does. Relocating an image whose relocations the file cuts short is refused with a clear message.','binkw32 Rvc32 (and OLCMOVIE)'],
+ ['S5','Built-in secur32, wtsapi32, userenv','d','G2M.dll loads as a DMO and decodes G2M3 at 42.8 dB and G2M4 at 41.0 dB against FFmpeg.','G2M'],
+ ['S6','sweep: decode-only VfW codecs','d','Marked as decoders and given samples; ZMBV added to gen_samples.sh. zmbv 43.5 dB, NUVYUV lossless, cinevfw3/cinevf2w 36.1 dB.','zmbv vmnc NUVISION gjpg tr2032 siaviref ubvmp4d mncmpeg4 NUVYUV tsccvid cinevfw3 cinevf2w'],
+ ['S7','probe: ICM_GETINFO answered with nothing','d','A warning, not a failure, when the codec still answers queries. SCCodec round-trips at 42.8 dB.','SCCodec'],
+ ['S8','VP3: own decoder corrupts inter frames','d','New VFW_CPU mask hides extensions from IsProcessorFeaturePresent and from CPUID itself (CPUID faulting). With VFW_CPU=nosse2 every frame is at FFmpeg quality: the bug is in the SSE2 path of VP3. Its YV12 overrun is the codec\'s own.','vp31vfw vp31vfw.exe'],
+ ['S9','WMA encoder DMOs','h','The DMO offers output types with empty major/format types; those are now accepted, and _clearfp/_statusfp added. WMA 9 encodes (51.5 dB SNR via FFmpeg). WMA Voice still fails in ProcessOutput.','wmadmoe wmspdmoe'],
+ ['S10','Fault during DETACH after a failed attach','d','The DLL\'s own bug (it frees its heap, then uses it). Crash reports now say when the fault is in seance itself.','_adC59C'],
+ ['S11','ntdll NtCreateEvent and friends (Cygwin)','d','Native event APIs added. Cygwin next needs ~60 more native APIs; stopped there.','cygwin1 + 59 cyg*.dll, tcl84'],
+ ['S12','rpcrt4 NdrDllRegisterProxy','d','Proxy/stub DLLs register their interfaces; no more crashes.','11 proxy/stub DLLs'],
+ ['S13','Real-time encode pacing','d','encode --realtime. h261_32 gets further; h263_32 still needs --keyint 1.','h261_32 h263_32'],
+ ['S14','sweep on a copy of the codec directory','d','The sweep works on a copy and notes files a codec writes, changes or deletes.','Namespc2 capavi32 scmctrl']];
+let data=[],tab='c',page=0,sortK=null,sortD=1;const PER=60;
+const $=id=>document.getElementById(id);
+function figs(){
+  const c=data.filter(r=>r.t==='c'),n=k=>c.filter(r=>outc(r)===k).length;
+  const work=n('rt')+n('dc')+n('dl')+n('en');
+  const ffno=c.filter(r=>r.ff==='No'&&['round-trip','encodes','decodes','decoder'].includes(r.s)).length;
+  $('figs').innerHTML=[[work,'codecs work'],[n('rt'),'full round trip'],[n('gap'),'seance gaps'],[c.filter(r=>r.ch).length,'codecs changed after fixes'],[ffno,'work here, not in FFmpeg']].map(([v,l])=>`<div class="fig1"><b>${v}</b><span>${l}</span></div>`).join('');
+  const order=['rt','dc','en','dl','gap','inv','oth'];
+  const sorted=c.slice().sort((a,b)=>order.indexOf(outc(a))-order.indexOf(outc(b))||a.f.localeCompare(b.f));
+  $('tiles').innerHTML=sorted.map(r=>`<i style="background:${OUT[outc(r)][1]}" data-f="${esc(r.f)}" title="${esc(r.f)}"></i>`).join('');
+  $('key').innerHTML=order.map(k=>`<span><em style="background:${OUT[k][1]}"></em>${OUT[k][0]} · ${n(k)}</span>`).join('');
+}
+function filters(){
+  const f1=$('f1'),f2=$('f2');
+  if(tab==='c'){
+    f1.innerHTML='<option value="">All outcomes</option>'+Object.keys(OUT).map(k=>`<option value="${k}">${OUT[k][0]}</option>`).join('');
+    f2.innerHTML='<option value="">FFmpeg: any</option><option>Yes</option><option>Partial</option><option>No</option><option>unknown</option><option value="nowork">Works here, FFmpeg can\'t</option>';
+  }else{
+    const g=[...new Set(data.filter(r=>r.t==='s').map(r=>r.g))].sort();
+    f1.innerHTML='<option value="">All groups</option>'+g.map(x=>`<option>${esc(x)}</option>`).join('');
+    f2.innerHTML='<option value="">Loads: any</option><option value="yes">Loads</option><option value="no">Doesn\'t load</option><option value="used">Used by a codec</option>';
+  }
+}
+function rows(){
+  const q=$('q').value.trim().toLowerCase(),a=$('f1').value,b=$('f2').value;
+  let r=data.filter(x=>x.t===(tab==='c'?'c':'s'));
+  if(tab==='c'){
+    if(a)r=r.filter(x=>outc(x)===a);
+    if(b==='nowork')r=r.filter(x=>x.ff==='No'&&['round-trip','encodes','decodes','decoder'].includes(x.s));else if(b)r=r.filter(x=>x.ff===b);
+  }else{
+    if(a)r=r.filter(x=>x.g===a);
+    if(b==='used')r=r.filter(x=>x.ui||x.un);else if(b)r=r.filter(x=>x.l===b);
+  }
+  if(q)r=r.filter(x=>Object.values(x).join(' ').toLowerCase().includes(q));
+  if(sortK)r=r.slice().sort((x,y)=>{const p=x[sortK]??'',s=y[sortK]??'';const nx=parseFloat(p),ny=parseFloat(s);return(isNaN(nx)||isNaN(ny)?String(p).localeCompare(String(s)):nx-ny)*sortD});
+  return r;
+}
+const yn=v=>v==='yes'?'<span class="ok">yes</span>':v==='no'?'<span class="no">no</span>':esc(v);
+const ffp=v=>`<span class="pill ${v==='Yes'?'yes':v==='Partial'?'part':v==='No'?'nof':'unk'}">${esc(v)}</span>`;
+const COLS={c:[['f','File'],['k','Kind'],['n','Codec'],['fc','FourCC / tags'],['l','Loads'],['e','Encodes'],['d','Decodes'],['p','PSNR dB'],['o','Outcome'],['a','After fixes'],['ff','FFmpeg 9.1'],['w','Why / notes']],
+  s:[['f','File'],['pu','Purpose'],['g','Group'],['l','Loads'],['a','After fixes'],['ui','Used by codecs'],['uo','Used by other DLLs'],['w','seance note']]};
+function cell(k,x){
+  switch(k){
+    case 'f':return `<td class="f" data-l="File">${esc(x.f)}${x.dup?`<div class="count">same as ${esc(x.dup)}</div>`:''}</td>`;
+    case 'fc':return `<td class="fc" data-l="FourCC">${esc(x.fc)}${x.inf?' *':''}</td>`;
+    case 'l':case 'e':case 'd':return `<td data-l="${k==='l'?'Loads':k==='e'?'Encodes':'Decodes'}">${yn(x[k])}</td>`;
+    case 'o':return `<td data-l="Outcome"><span class="pill" style="background:${OUT[outc(x)][1]};${outc(x)==='oth'||outc(x)==='dl'?'color:var(--ink)':''}">${esc(FAULT[x.o]||x.o)}</span></td>`;
+    case 'ff':return `<td data-l="FFmpeg" title="${esc(x.fd)}">${ffp(x.ff)}<div class="count">${esc(x.fd.slice(0,90))}</div></td>`;
+    case 'a':return `<td data-l="After fixes"${x.an?` title="${esc(x.an)}"`:''}>${x.ch?`<b class="ok">${esc(x.a)}</b>`:`<span class="count">${esc(x.a||'')}</span>`}</td>`;
+    case 'ui':return `<td class="fc" data-l="Used by codecs">${esc(x.ui)}${x.un?`<div class="count">named in: ${esc(x.un)}</div>`:''}</td>`;
+    case 'w':case 'pu':case 'uo':return `<td class="w" data-l="${k==='pu'?'Purpose':k==='uo'?'Used by others':'Notes'}">${esc(k==='uo'&&x[k].length>160?x[k].slice(0,160)+'…':x[k])}</td>`;
+    default:return `<td data-l="${esc(COLS[tab].find(c=>c[0]===k)[1])}">${esc(x[k])}</td>`;
+  }
+}
+function render(){
+  const r=rows(),cols=COLS[tab];
+  const pages=Math.max(1,Math.ceil(r.length/PER));if(page>=pages)page=pages-1;
+  $('tbl').tHead.innerHTML='<tr>'+cols.map(([k,l])=>`<th${sortK===k?` aria-sort="${sortD>0?'ascending':'descending'}"`:''}><button type="button" data-k="${k}">${l}${sortK===k?(sortD>0?' ▲':' ▼'):''}</button></th>`).join('')+'</tr>';
+  $('tbl').tBodies[0].innerHTML=r.slice(page*PER,page*PER+PER).map(x=>'<tr>'+cols.map(([k])=>cell(k,x)).join('')+'</tr>').join('')||`<tr><td colspan="${cols.length}">Nothing matches. Try clearing the filters.</td></tr>`;
+  $('count').textContent=`${r.length} of ${data.filter(x=>x.t===tab).length} shown`;
+  $('pager').innerHTML=pages>1?`<button id="pv" ${page?'':'disabled'}>Previous</button><span class="count">Page ${page+1} of ${pages}</span><button id="nx" ${page<pages-1?'':'disabled'}>Next</button>`:'';
+  if($('pv')){$('pv').onclick=()=>{page--;render()};$('nx').onclick=()=>{page++;render()}}
+}
+$('tbl').addEventListener('click',e=>{const b=e.target.closest('th button');if(!b)return;const k=b.dataset.k;sortD=sortK===k?-sortD:1;sortK=k;render();$('tbl').tHead.querySelector(`button[data-k="${k}"]`)?.focus()});
+['q','f1','f2'].forEach(id=>$(id).addEventListener('input',()=>{page=0;render()}));
+function show(t){
+  tab=t;page=0;sortK=null;['c','s','p'].forEach(k=>$('tab-'+k).setAttribute('aria-selected',String(k===t)));
+  $('view-list').hidden=t==='p';$('view-plan').hidden=t!=='p';
+  if(t!=='p'){filters();render()}
+}
+['c','s','p'].forEach(k=>$('tab-'+k).addEventListener('click',()=>show(k)));
+$('plan').innerHTML=PLAN.map(([id,t,s,d,w])=>`<div class="card"><span class="st ${s}">${id} · ${s==='d'?'done':s==='h'?'partly done':s==='v'?'verified in scratch build':s==='i'?'investigate':'planned'}</span><h3>${esc(t)}</h3><p>${esc(d)}</p><div class="who">${esc(w)}</div></div>`).join('');
+$('tiles').addEventListener('mouseover',e=>{const f=e.target.dataset?.f;if(!f)return;const r=data.find(x=>x.f===f);$('tip').textContent=`${r.f} — ${r.n||'?'} · ${r.fc||'no FourCC'} · ${OUT[outc(r)][0]}`});
+$('tiles').addEventListener('click',e=>{const f=e.target.dataset?.f;if(!f)return;show('c');$('q').value=f;render();$('q').scrollIntoView({behavior:'smooth',block:'center'})});
+const files={},loading={};
+function prefetch(n){return loading[n]=(async()=>{try{const r=await fetch(n);if(r.ok)files[n]=await r.text()}catch(e){}loading[n]=null})()}
+async function setupDl(){
+  let dl=null;try{dl=await window.claude?.use?.('downloads')}catch(e){}
+  const msg=$('dlmsg');
+  const hook=(btn,name,save)=>$(btn).addEventListener('click',async()=>{
+    if(!files[name]){
+      msg.textContent='Loading the file…';
+      await (loading[name]||prefetch(name));
+      if(!files[name]){msg.innerHTML=`The file didn't load. Open <a href="${name}">${name}</a> instead.`;return}
+    }
+    if(!dl){msg.innerHTML=`Saving isn't available here. Open <a href="${name}">${name}</a> instead.`;return}
+    try{const r=await dl.save({filename:save,data:files[name]});msg.textContent=r.status==='saved'?`Saved ${save}.`:''}
+    catch(e){msg.textContent=e&&e.code==='declined'?'Download cancelled.':`Couldn't save the file (${(e&&e.code)||'error'}).`}});
+  hook('dlc','codecs.csv','seance-codecs-2026-12.csv');hook('dls','support_dlls.csv','seance-other-dlls-2026-12.csv');
+}
+prefetch('codecs.csv');prefetch('support_dlls.csv');setupDl();
+fetch('data.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{data=d;figs();if(tab!=='p'){filters();render()}}).catch(e=>{$('count').textContent='The list could not be loaded ('+e.message+').'});
+}
+</script>
+
+</html>

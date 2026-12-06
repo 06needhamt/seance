@@ -245,7 +245,7 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	d=$fixtures/testdmo.dll
 	strict=
 	[ "$low" = 1 ] && strict=STRICT
-	for mode in "" NOTACCEPTING $strict; do
+	for mode in "" NOTACCEPTING AUDIO_UNTYPED $strict; do
 		env ${mode:+VFW_ENV_TESTDMO_$mode=1} $emu "$harness" encode "$d" \
 			"$work/in.wav" -o "$work/dmo.avi" 2>/dev/null
 		cmp -s "$work/t.avi" "$work/dmo.avi" || {
@@ -602,6 +602,19 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	VFW_ENV_TESTCODEC_EMPTY_FORMAT=1 $emu "$harness" encode \
 		"$fixtures/testcodec.dll" "$work/noise.y4m" -o "$work/x.avi" 2>&1 |
 		grep -q "gives no output format (0x0)"
+	# --realtime: 5 frames at 20 fps take at least 4 intervals (200 ms).
+	{
+		printf 'YUV4MPEG2 W16 H16 F20:1 Ip A1:1 C420jpeg\n'
+		for n in 1 2 3 4 5; do
+			printf 'FRAME\n'
+			head -c 384 /dev/urandom
+		done
+	} >"$work/five.y4m"
+	t0=$(date +%s%N)
+	$emu "$harness" encode "$fixtures/testcodec.dll" "$work/five.y4m" \
+		-o "$work/rt.avi" --realtime 2>/dev/null
+	t1=$(date +%s%N)
+	test $(((t1 - t0) / 1000000)) -ge 200
 	VFW_ENV_TESTCODEC_NO_KEYS=1 $emu "$harness" encode \
 		"$fixtures/testcodec.dll" "$work/noise.y4m" \
 		-o "$work/nokeys.avi" 2>/dev/null
@@ -635,6 +648,42 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 		"$work/sweep3.txt"
 	$emu "$harness" sweep "$work/sweep" --size 64x48 --frames 3 \
 		--compare "$work/sweep1.tsv" | grep -q "^  none$"
+	# A licence-locked compressor that decodes its own FOURCC is a
+	# decoder; a codec silent to ICM_GETINFO that compresses still works;
+	# and what a codec writes beside itself is noted, in the copy only.
+	VFW_ENV_TESTCODEC_LOCKED=1 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--tsv "$work/sweep4.tsv" >/dev/null
+	grep -q "^	testcodec.dll	VfW	TST0	decoder		.*ICERR_INTERNAL" \
+		"$work/sweep4.tsv"
+	VFW_ENV_TESTCODEC_NO_INFO=1 $emu "$harness" probe \
+		"$work/sweep/testcodec.dll" >/dev/null 2>&1
+	VFW_ENV_TESTCODEC_WRITE_FILE=1 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--tsv "$work/sweep5.tsv" >/dev/null
+	grep -q "it wrote testcodec.ini" "$work/sweep5.tsv"
+	test ! -e "$work/sweep/testcodec.ini"
+	# A directory it makes there goes too, with what is in it; and a
+	# FOURCC found in the copy isn't remembered.
+	rm -rf "$work/sweepkeep"
+	VFW_INI="$work/sweep.ini" VFW_ENV_TESTCODEC_WRITE_FILE=2 \
+		VFW_ENV_TESTCODEC_NAMED_ONLY=4 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--keep "$work/sweepkeep" --tsv "$work/sweep5.tsv" >/dev/null
+	grep -q "it wrote logs" "$work/sweep5.tsv"
+	test ! -e "$work/sweep/logs"
+	test -z "$(find "$work/sweepkeep" -path '*/logs*')"
+	test ! -e "$work/sweep.ini" || ! grep -q "codecs0" "$work/sweep.ini"
+	# Swept again into the same --keep, with a subdirectory beside it: the
+	# copy is made afresh, without what the last one had.
+	mkdir -p "$work/sweep/sub"
+	touch "$work/sweepkeep/codecs0/stale"
+	$emu "$harness" sweep "$work/sweep/testcodec.dll" --size 64x48 \
+		--frames 3 --keep "$work/sweepkeep" --tsv "$work/sweep5.tsv" \
+		>/dev/null
+	test -L "$work/sweepkeep/codecs0/sub"
+	test ! -e "$work/sweepkeep/codecs0/stale"
+	rmdir "$work/sweep/sub"
 	# A decoder that gives nothing (as YUV, mhuffyuv.dll; or as anything)
 	# is tried as BGR24, and is no round trip if that doesn't help either;
 	# one that pads its output is measured on the picture's part of it.

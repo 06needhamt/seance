@@ -446,6 +446,23 @@ static void test_threads(void)
 
 /* Strings. */
 
+/* FoldString: what G2M.dll's runtime asks for, digits and full width. */
+static void test_fold_string(void)
+{
+	FN(int, FoldStringW, DWORD, LPCWSTR, int, LPWSTR, int);
+	const WCHAR in[] = { 'a', 0x0663, 0xff21, 0xff15, 0 };
+	WCHAR out[8];
+
+	CHECK_EQ(FoldStringW(0x80, in, -1, NULL, 0), 5);
+	CHECK_EQ(FoldStringW(0x80 | 0x10, in, -1, out, 8), 5);
+	CHECK(out[0] == 'a' && out[1] == '3' && out[2] == 'A' && out[3] == '5' &&
+	      out[4] == 0);
+	CHECK_EQ(FoldStringW(0x80, in, 4, out, 8), 4);
+	CHECK(out[1] == '3' && out[2] == 0xff21);	/* MAP_FOLDCZONE not asked */
+	CHECK_EQ(FoldStringW(0x80, in, -1, out, 2), 0);
+	CHECK_EQ(FoldStringW(0x80, in, 0, out, 8), 0);
+}
+
 static void test_strings(void)
 {
 	FN(int, MultiByteToWideChar, UINT, DWORD, LPCSTR, int, LPWSTR, int);
@@ -929,6 +946,16 @@ static void test_files(void)
 	CHECK(v1 != NULL);
 	strcpy(v1 + 4096, "shared");
 	HANDLE map2 = OpenFileMappingA(FILE_MAP_READ, FALSE, "vfw-test-map");
+	{
+		FN(HANDLE, OpenFileMappingW, DWORD, BOOL, LPCWSTR);
+		static const WCHAR wmap[] = { 'v', 'f', 'w', '-', 't', 'e', 's', 't',
+					      '-', 'm', 'a', 'p', 0 };
+		static const WCHAR wnone[] = { 'n', 'o', 'n', 'e', 0 };
+		HANDLE map3 = OpenFileMappingW(FILE_MAP_READ, FALSE, wmap);
+		CHECK(map3 != NULL);
+		CloseHandle(map3);
+		CHECK(OpenFileMappingW(FILE_MAP_READ, FALSE, wnone) == NULL);
+	}
 	char *v2 = map2 ? MapViewOfFile(map2, FILE_MAP_READ, 0, 4096, 4096) : NULL;
 	CHECK(v2 != NULL && v2 != v1 + 4096);
 	CHECK_STR(v2, "shared");
@@ -937,6 +964,32 @@ static void test_files(void)
 	CHECK(UnmapViewOfFile(v2));
 	CloseHandle(map);
 	CloseHandle(map2);
+}
+
+/*
+ * What Armadillo and BASS look up by name: present, and failing (or
+ * succeeding harmlessly) as Windows does for a process that can't use them.
+ */
+static void test_packer_probes(void)
+{
+	FN(DWORD, QueueUserAPC, void *, HANDLE, ULONG_PTR);
+	FN(BOOL, SetProcessWorkingSetSize, HANDLE, SIZE_T, SIZE_T);
+	FN(HANDLE, CreateMailslotA, LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES);
+	FN(BOOL, GetMailslotInfo, HANDLE, LPDWORD, LPDWORD, LPDWORD, LPDWORD);
+	FN(HANDLE, CreateRemoteThread, HANDLE, LPSECURITY_ATTRIBUTES, SIZE_T,
+	   LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+	FN(int, OpenFile, LPCSTR, void *, UINT);
+	FN(DWORD, GetLastError, void);
+	BYTE ofs[136];
+
+	CHECK_EQ(QueueUserAPC(NULL, (HANDLE)-2, 0), 0);
+	CHECK_EQ(GetLastError(), ERROR_NOT_SUPPORTED);
+	CHECK(SetProcessWorkingSetSize((HANDLE)-1, (SIZE_T)-1, (SIZE_T)-1));
+	CHECK(CreateMailslotA("\\\\.\\mailslot\\x", 0, 0, NULL) == INVALID_HANDLE_VALUE);
+	CHECK(!GetMailslotInfo(INVALID_HANDLE_VALUE, NULL, NULL, NULL, NULL));
+	CHECK(CreateRemoteThread((HANDLE)-1, NULL, 0, NULL, NULL, 0, NULL) == NULL);
+	CHECK_EQ(GetLastError(), ERROR_ACCESS_DENIED);
+	CHECK_EQ(OpenFile("C:\\nosuch.txt", ofs, 0), -1);
 }
 
 static void test_profile(void)
@@ -1459,10 +1512,12 @@ int main(void)
 	test_waitables();
 	test_threads();
 	test_strings();
+	test_fold_string();
 	test_time();
 	test_system();
 	test_files();
 	test_profile();
+	test_packer_probes();
 	test_legacy();
 	test_resource_languages();
 	test_modules();

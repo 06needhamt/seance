@@ -30,6 +30,8 @@ extern const struct builtin_dll builtin_bcrypt, builtin_crypt32, builtin_d3d9,
 extern const struct builtin_dll builtin_ddraw, builtin_dsound, builtin_dinput,
 	builtin_dinput8, builtin_wininet, builtin_urlmon, builtin_gdiplus,
 	builtin_iphlpapi, builtin_msimg32;
+extern const struct builtin_dll builtin_secur32, builtin_wtsapi32,
+	builtin_userenv;
 
 const struct builtin_dll *const builtin_dlls[] = {
 	&builtin_kernel32,
@@ -79,6 +81,9 @@ const struct builtin_dll *const builtin_dlls[] = {
 	&builtin_gdiplus,
 	&builtin_iphlpapi,
 	&builtin_msimg32,
+	&builtin_secur32,
+	&builtin_wtsapi32,
+	&builtin_userenv,
 	NULL
 };
 

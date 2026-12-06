@@ -1219,6 +1219,26 @@ the test checks only what the hardware and the emulator agree on.
       the same sweep results with and without the emulator.
     - The rest are libraries, not codecs.
 
+### The codec zip, December 2026
+
+A larger zip (1,762 files, 498 codecs) was swept at `ae7b439`:
+- 149 codecs round-trip, 26 decoders check out against a sample, 167 more
+  load as decoders, and 31 encode only;
+- 125 fail or crash, 18 of them because of seance or its sweep.
+
+The plan that came out of it (S1–S14: missing APIs, Armadillo-style
+unpackers, a truncated last section, stub system DLLs, decode-only VfW
+codecs in the sweep, `VFW_CPU`, the WMA encoder DMO) is implemented. Swept
+again afterwards, 47 files do better: 151 round-trip, 33 decoders check out
+against a sample, 182 more load as decoders, 32 encode, and crashes are
+down from 91 to 70 across all files. VP3's own decoder needs
+`VFW_CPU=nosse2` (its SSE2 path corrupts inter frames), which works only
+where the CPU and kernel can fault on `CPUID`: VP3 runs the instruction
+itself. Still open:
+`wmspdmoe.dll` (WMA Voice) fails in `ProcessOutput`, and Cygwin needs ~60
+more native APIs. Details are in
+[CODEC_ZIP_2026_12_REPORT.md](CODEC_ZIP_2026_12_REPORT.md).
+
 ## In-repository baseline
 
 For comparison, the same command over `build/fixtures` examined 23 fixture

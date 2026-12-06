@@ -20,7 +20,7 @@ Work is split into phases; see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION
 |---|---|---|
 | 0 | Build skeleton, Win32 headers, ABI cross-check, CLI skeleton | done |
 | 1 | PE loader and `info` | done |
-| 2 | Win32 runtime (TEB, SEH, threads, stub DLLs) | done: TEB, built-in DLLs, kernel32 (including SRW locks, condition variables, `InitOnce`, interlocked lists and thread-pool timers, waits and work), ntdll, SEH dispatch, delay-load binding, the msvcrt-family CRT (math, string, stdio, low-level I/O, `_findfirst`, `_stat`, startup, 64-bit helpers, `__try`/`__except`, setjmp/longjmp, C++ exceptions and RTTI, printf dialect), headless user32, gdi32 and advapi32 (registry, security), version, ole32, oleaut32, shell32, comctl32, comdlg32, ws2_32 over host sockets, and offline crtdll, psapi, bcrypt, ncrypt, crypt32, d3d9, dxva2, d3d11 and dxgi; ddraw, dsound, dinput and dinput8 with no hardware behind them, an offline wininet (which still parses URLs) and urlmon, gdiplus without drawing, iphlpapi with no network adapters and msimg32; 3DNow! emulated for codecs that use it without asking the CPU |
+| 2 | Win32 runtime (TEB, SEH, threads, stub DLLs) | done: TEB, built-in DLLs, kernel32 (including SRW locks, condition variables, `InitOnce`, interlocked lists and thread-pool timers, waits and work), ntdll, SEH dispatch, delay-load binding, the msvcrt-family CRT (math, string, stdio, low-level I/O, `_findfirst`, `_stat`, startup, 64-bit helpers, `__try`/`__except`, setjmp/longjmp, C++ exceptions and RTTI, printf dialect), headless user32, gdi32 and advapi32 (registry, security), version, ole32, oleaut32, shell32, comctl32, comdlg32, ws2_32 over host sockets, and offline crtdll, psapi, bcrypt, ncrypt, crypt32, d3d9, dxva2, d3d11 and dxgi; ddraw, dsound, dinput and dinput8 with no hardware behind them, an offline wininet (which still parses URLs) and urlmon, gdiplus without drawing, iphlpapi with no network adapters and msimg32, secur32, wtsapi32 and userenv as a standalone machine has them; 3DNow! emulated for codecs that use it without asking the CPU |
 | 3 | VfW layer and `probe` | done: driver lifecycle, ICM API (including ICSeqCompressFrame*, ICImageCompress/ICImageDecompress and DrawDib*), winmm/msvfw32 built-ins, `probe`, `list` |
 | 4 | AVI / Y4M I/O, `decode` and `encode` | done: AVI reader and writer, Y4M/BMP/raw input and output, `avi`, `convert`, `decode`, `encode` |
 | 5 | Hardening and CI | done: DLL memory below 2 GB, crash and hang reports, SSE/FPU fixture, fuzzing, samples run, CI |
@@ -76,6 +76,19 @@ each such instruction faults, and seance carries it out in software and
 carries on (`src/runtime/amd3dnow.c`). That is a signal per instruction,
 so slow, but `IsProcessorFeaturePresent` keeps saying what the CPU says,
 so codecs that do ask take their MMX or SSE code instead.
+
+`VFW_CPU` goes the other way, hiding extensions the CPU has, to run the
+code a codec takes on an older CPU: `VFW_CPU=nosse2` hides SSE2 and every
+extension after it (SSE3, SSSE3, SSE4, AVX), `nommx` everything from MMX
+up, `no3dnow` 3DNow!. `IsProcessorFeaturePresent` answers from the mask,
+and so does the `CPUID` instruction a codec runs itself: seance turns on
+the kernel's CPUID faulting (Intel since Ivy Bridge, AMD since Zen 2) and
+answers each `CPUID` in its fault handler (`src/runtime/cpumask.c`).
+Where the CPU or kernel (before Linux 4.12, or a hypervisor that doesn't
+pass it on) can't fault on `CPUID`, seance warns, and only
+`IsProcessorFeaturePresent` is masked: a codec running `CPUID` itself
+still sees every extension. On VP3 (`vp31vfw.dll`), whose own SSE2 code corrupts inter frames,
+`VFW_CPU=nosse2` brings every frame to FFmpeg's quality.
 
 A zip of 1,668 old codec DLLs is the widest check. `seance sweep` finds
 507 codecs in it. 130 do a full round trip, 28 decode a test stream
@@ -776,7 +789,10 @@ The keyframe flags in the AVI index are the codec's, except that the
 first frame is always one (some codecs flag none). `--state` sets a
 codec state saved earlier with `--save-state` (`ICM_SETSTATE` /
 `ICM_GETSTATE`), and `--odml` writes OpenDML indexes even for small
-files; files over 1 GB always get them.
+files; files over 1 GB always get them. `--realtime` gives a VfW codec
+its frames no faster than the frame rate (a frame interval and 2 ms
+apart), for codecs whose rate control times frames against the clock:
+Intel's H.261 refuses a delta frame that comes early.
 
 For a DirectShow `.ax` server, `encode` selects its video encoder (or the
 class named by `--clsid`), negotiates the source or a converted standard raw
@@ -939,8 +955,10 @@ the codec was given, its bit rate, and the message it stopped with:
   top-left of it. A round trip below 10 dB is decoded again to BGR24,
   as a decoder's own choice of output can be the broken one. If that
   doesn't help, the codec "encodes" but doesn't round-trip.
-- A VfW codec that compresses to nothing but decompresses its own FOURCC
-  is a `decoder`.
+- A VfW codec that decompresses its own FOURCC but compresses to
+  nothing, takes no input to compress, or fails `ICM_COMPRESS_BEGIN` with
+  `ICERR_ERROR` or `ICERR_INTERNAL` (a licence-locked compressor) is a
+  `decoder`.
 - A decoder is then given streams of what it takes, and what it makes is
   measured against what they should decode to: those `--samples <dir>`
   lists, and what the sweep's own encoders made (each FOURCC or format
@@ -973,6 +991,13 @@ the sweep exits 1 if any codec got worse (a worse result, or 0.5 dB less).
 Each step gets `VFW_TIMEOUT` (`--timeout`, 30 seconds), and the rest of
 the environment (`VFW_ROOT`, the registry) as it is. `--keep <dir>` keeps
 the files made.
+
+The codecs run from a copy of their directories (subdirectories are
+linked, not copied), as some write files beside themselves or even delete
+them. A codec's note says what it wrote, changed or deleted there, and
+the copy is put back as it was before the next codec runs, and a FOURCC
+found in a copy isn't remembered in `vfw.ini`. `--in-place` runs them where
+they are instead.
 
 ```sh
 tests/audio_codecs.sh build/seance LAVAudio.ax /tmp/work
@@ -1056,6 +1081,7 @@ decodes below 40 dB.
 | `VFW_DIALOG` | `ok` makes modal dialogs and property sheets end with their default button (OK) instead of Cancel |
 | `VFW_ACM_FORMAT` | What `acmFormatChoose` answers: a format tag and, optionally, rate, channels and bits (`1,22050,1,8`), or `cancel` |
 | `VFW_OPEN_FILE`, `VFW_SAVE_FILE` | What `GetOpenFileName` and `GetSaveFileName` answer: a file, or `cancel` (the default) |
+| `VFW_CPU=no<ext>,...` | Hide CPU extensions (`mmx`, `sse`, `sse2`, `sse3`, `ssse3`, `sse4.1`, `sse4.2`, `avx`, `avx2`, each with those after it, and `3dnow`) from `IsProcessorFeaturePresent` and, where the CPU and kernel can fault on it, `CPUID` |
 | `VFW_ZERO_MEMORY=0` | Don't zero memory from `malloc`, `operator new` and `HeapAlloc` (zeroed by default) |
 | `VFW_LOW_MEMORY=0` | Don't keep DLL-visible memory below 2 GB |
 | `VFW_ENV_<NAME>=<value>` | Put `NAME=value` in the Windows environment codecs see |

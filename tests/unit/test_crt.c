@@ -285,6 +285,68 @@ static void test_intrinsics(void)
 /* MSVCRT behaviour that differs from glibc's, called directly. */
 #endif
 
+/* strcpy_s and friends: fail cleanly, or truncate on _TRUNCATE. */
+static void test_secure_strings(void)
+{
+	int (CDECL *strcpy_s_)(char *, size_t, const char *) = get("strcpy_s");
+	int (CDECL *strncpy_s_)(char *, size_t, const char *, size_t) = get("strncpy_s");
+	int (CDECL *strcat_s_)(char *, size_t, const char *) = get("strcat_s");
+	int (CDECL *mbsnbcpy_s_)(char *, size_t, const char *, size_t) = get("_mbsnbcpy_s");
+	int (CDECL *wcsncpy_s_)(WCHAR *, size_t, const WCHAR *, size_t) = get("wcsncpy_s");
+	int (CDECL *wcscat_s_)(WCHAR *, size_t, const WCHAR *) = get("wcscat_s");
+	char d[6];
+	WCHAR w[4];
+	const WCHAR ab[] = { 'a', 'b', 0 }, abc[] = { 'a', 'b', 'c', 0 };
+
+	CHECK_EQ(strcpy_s_(d, sizeof(d), "abc"), 0);
+	CHECK_STR(d, "abc");
+	CHECK_EQ(strcat_s_(d, sizeof(d), "de"), 0);
+	CHECK_STR(d, "abcde");
+	CHECK_EQ(strcat_s_(d, sizeof(d), "f"), ERANGE);
+	CHECK_STR(d, "");
+	CHECK_EQ(strcpy_s_(d, sizeof(d), "abcdef"), ERANGE);
+	CHECK_STR(d, "");
+	CHECK_EQ(strcpy_s_(d, sizeof(d), NULL), EINVAL);
+	CHECK_EQ(strcpy_s_(NULL, 4, "a"), EINVAL);
+	CHECK_EQ(strncpy_s_(d, sizeof(d), "abcdef", 2), 0);
+	CHECK_STR(d, "ab");
+	CHECK_EQ(strncpy_s_(d, sizeof(d), "abcdefgh", (size_t)-1), 80);	/* STRUNCATE */
+	CHECK_STR(d, "abcde");
+	CHECK_EQ(mbsnbcpy_s_(d, sizeof(d), "xyz", 5), 0);
+	CHECK_STR(d, "xyz");
+	CHECK_EQ(wcsncpy_s_(w, 4, abc, 2), 0);
+	CHECK_EQ(w[0], 'a'); CHECK_EQ(w[1], 'b'); CHECK_EQ(w[2], 0);
+	CHECK_EQ(wcscat_s_(w, 4, ab), ERANGE);
+	CHECK_EQ(w[0], 0);
+	CHECK_EQ(wcsncpy_s_(w, 4, abc, 3), 0);
+	CHECK_EQ(w[2], 'c'); CHECK_EQ(w[3], 0);
+
+	int (CDECL *snprintf_s_)(char *, size_t, size_t, const char *, ...) =
+		get("_snprintf_s");
+	int (CDECL *sprintf_s_)(char *, size_t, const char *, ...) = get("sprintf_s");
+	int (CDECL *snwprintf_s_)(WCHAR *, size_t, size_t, const WCHAR *, ...) =
+		get("_snwprintf_s");
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "%d", 42), 2);
+	CHECK_STR(d, "42");
+	CHECK_EQ(snprintf_s_(d, sizeof(d), (size_t)-1, "%s", "abcdefgh"), -1);
+	CHECK_STR(d, "abcde");			/* _TRUNCATE */
+	CHECK_EQ(snprintf_s_(d, sizeof(d), 2, "%s", "abc"), -1);
+	CHECK_STR(d, "ab");
+	CHECK_EQ(snwprintf_s_(w, 4, (size_t)-1, w16("%s"), w16("xy")), 2);
+	CHECK_EQ(w[0], 'x'); CHECK_EQ(w[2], 0);	/* %s is wide, as in msvcr90 */
+	/* %n and unknown conversions are refused, writing nothing through. */
+	int written = 77;
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "a%n", &written), -1);
+	CHECK_EQ(written, 77);
+	CHECK_EQ(d[0], 0);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "%q"), -1);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "50%"), -1);
+	CHECK_EQ(snwprintf_s_(w, 4, (size_t)-1, w16("%n"), &written), -1);
+	CHECK_EQ(written, 77);
+	CHECK_EQ(sprintf_s_(d, sizeof(d), "%-3I64d%%", 7LL), 4);
+	CHECK_STR(d, "7  %");
+}
+
 /* The bounds-checked copies, _strset/_strnset and mbtowc. */
 static void test_secure(void)
 {
@@ -318,6 +380,7 @@ static void test_secure(void)
 	CHECK_EQ(w, 0);
 	CHECK_EQ(mbtowc_(NULL, NULL, 0), 0);
 	CHECK_EQ(mbtowc_(&w, "B", 0), -1);
+	test_secure_strings();
 }
 
 /* A Windows long is 32 bits on both architectures. */
@@ -731,6 +794,24 @@ static void test_ntdll_printf(void)
 	mod_free(nt);
 }
 
+/* _statusfp and _clearfp: the x87 and SSE flags, in MSVC's _SW_* bits. */
+static void test_fp_status(void)
+{
+	unsigned (CDECL *statusfp)(void) = get("_statusfp");
+	unsigned (CDECL *clearfp)(void) = get("_clearfp");
+	volatile double zero = 0.0, one = 1.0, r;
+
+	clearfp();
+	CHECK_EQ(statusfp(), 0);
+	r = one / zero;			/* divide by zero: _SW_ZERODIVIDE */
+	(void)r;
+	CHECK(statusfp() & 0x08);
+	CHECK(clearfp() & 0x08);
+	r = one / 3.0;			/* inexact: _SW_INEXACT */
+	CHECK_EQ(clearfp() & 0x09, 0x01);
+	CHECK_EQ(statusfp(), 0);
+}
+
 int main(void)
 {
 	const char *tmpdir = getenv("TMPDIR");
@@ -749,6 +830,7 @@ int main(void)
 	CHECK(crt != NULL);
 	if (crt) {
 		test_msvcrt_semantics();
+		test_fp_status();
 		test_long();
 		test_secure();
 		test_printf();

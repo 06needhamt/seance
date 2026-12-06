@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * The system DLLs that only say their hardware or network isn't there
- * (ddraw, dsound, dinput, iphlpapi, msimg32, urlmon, wininet, gdiplus), and
+ * (ddraw, dsound, dinput, iphlpapi, msimg32, urlmon, wininet, gdiplus,
+ * wtsapi32), secur32's and userenv's views of the user, and
  * wininet's URL helpers, which really work.
  */
 #include <stdlib.h>
@@ -89,6 +90,77 @@ static void test_iphlpapi_msimg32(void)
 	CHECK(!AlphaBlend(NULL, 0, 0, 1, 1, NULL, 0, 0, 1, 1, 0));
 	mod_free(mi);
 	mod_free(ip);
+}
+
+/* What G2M.dll imports: the user's name, sessions, environment blocks. */
+static void test_secur32_wtsapi32_userenv(void)
+{
+	struct module *sec = mod_load("secur32.dll", NULL);
+	struct module *wts = mod_load("WTSAPI32.dll", NULL);
+	struct module *ue = mod_load("USERENV.dll", NULL);
+	CHECK(sec && wts && ue);
+	if (!sec || !wts || !ue)
+		return;
+	FN(sec, BOOLEAN, GetUserNameExA, int, LPSTR, ULONG *);
+	FN(sec, BOOLEAN, GetUserNameExW, int, LPWSTR, ULONG *);
+	FN(wts, BOOL, WTSQuerySessionInformationW, HANDLE, DWORD, int, LPWSTR *, DWORD *);
+	FN(wts, void, WTSFreeMemory, void *);
+	FN(ue, BOOL, CreateEnvironmentBlock, void **, HANDLE, BOOL);
+	FN(ue, BOOL, DestroyEnvironmentBlock, void *);
+	FN(ue, BOOL, GetUserProfileDirectoryA, HANDLE, LPSTR, DWORD *);
+	char name[300];
+	WCHAR wname[300];
+	ULONG n = 0;
+
+	/* NameSamCompatible: COMPUTER\user; first the size it needs. */
+	CHECK(!GetUserNameExA(2, NULL, &n));
+	CHECK(n > 2);
+	ULONG need = n;
+	n = sizeof(name);
+	CHECK(GetUserNameExA(2, name, &n));
+	CHECK_EQ(n, need - 1);
+	CHECK_EQ(strlen(name), n);
+	CHECK(strchr(name, '\\') != NULL);
+	n = 300;
+	CHECK(GetUserNameExW(2, wname, &n));
+	CHECK_EQ(n, need - 1);
+	n = sizeof(name);
+	CHECK(!GetUserNameExA(1, name, &n));	/* NameFullyQualifiedDN: no domain */
+	/* A name outside the ANSI code page stays whole in the wide form. */
+	const char *was = getenv("USER");
+	char *saved = was ? strdup(was) : NULL;
+	setenv("USER", "\xd0\x96", 1);		/* Cyrillic Zhe */
+	n = 300;
+	CHECK(GetUserNameExW(3, wname, &n));	/* NameDisplay */
+	CHECK_EQ(n, 1);
+	CHECK_EQ(wname[0], 0x0416);
+	if (saved)
+		setenv("USER", saved, 1);
+	else
+		unsetenv("USER");
+	free(saved);
+
+	LPWSTR info = (LPWSTR)1;
+	DWORD bytes = 1;
+	CHECK(!WTSQuerySessionInformationW(NULL, (DWORD)-1, 4, &info, &bytes));
+	CHECK(info == NULL && bytes == 0);
+	WTSFreeMemory(NULL);
+
+	void *env = NULL;
+	CHECK(CreateEnvironmentBlock(&env, NULL, FALSE));
+	CHECK(env != NULL);
+	CHECK(DestroyEnvironmentBlock(env));
+	DWORD size = 0;
+	CHECK(!GetUserProfileDirectoryA(NULL, NULL, &size));
+	CHECK(size > 3);
+	char dir[300];
+	size = sizeof(dir);
+	CHECK(GetUserProfileDirectoryA(NULL, dir, &size));
+	CHECK_EQ(size, strlen(dir) + 1);
+	CHECK(dir[1] == ':');
+	mod_free(ue);
+	mod_free(wts);
+	mod_free(sec);
 }
 
 static void test_urlmon(void)
@@ -403,6 +475,7 @@ int main(void)
 
 	test_directx();
 	test_iphlpapi_msimg32();
+	test_secur32_wtsapi32_userenv();
 	test_urlmon();
 	test_wininet();
 	test_gdiplus();

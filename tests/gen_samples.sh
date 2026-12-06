@@ -103,6 +103,8 @@ video mjls MJLS $q yuv420p jpegls
 video ljpg LJPG $q yuvj420p ljpeg
 video zlib ZLIB $q bgr24 zlib
 video zmbv ZMBV $q bgr24 zmbv
+# 8-bit too: early ZMBV decoders (zmbv.dll 0.1) give black at other depths
+video zmbv8 ZMBV $q pal8 zmbv
 video mpng MPNG $q rgb24 png
 video asv1 ASV1 $q yuv420p asv1
 video asv2 ASV2 $q yuv420p asv2

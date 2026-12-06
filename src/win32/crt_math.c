@@ -145,6 +145,49 @@ CRTFN(unsigned int) crt__controlfp(unsigned int new_val, unsigned int mask)
 }
 
 /*
+ * The floating-point status: the exception flags of the x87 and SSE units
+ * together (both use the same order), in MSVC's _SW_* bits.
+ */
+static unsigned int fp_status(int clear)
+{
+	unsigned short sw;
+	unsigned int mxcsr = 0, x;
+
+	__asm__ volatile("fnstsw %0" : "=m"(sw));
+#if defined(__x86_64__) || defined(__SSE__)
+	__asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+#else
+	if (__builtin_cpu_supports("sse"))
+		__asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+#endif
+	x = (sw | mxcsr) & 0x3f;
+	if (clear) {
+		__asm__ volatile("fnclex");
+		if (mxcsr) {
+			mxcsr &= ~0x3fu;
+			__asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
+		}
+	}
+	return ((x & 0x01) ? 0x10 : 0) |	/* invalid: _SW_INVALID */
+	       ((x & 0x02) ? 0x80000 : 0) |	/* denormal: _SW_DENORMAL */
+	       ((x & 0x04) ? 0x08 : 0) |	/* zero divide */
+	       ((x & 0x08) ? 0x04 : 0) |	/* overflow */
+	       ((x & 0x10) ? 0x02 : 0) |	/* underflow */
+	       ((x & 0x20) ? 0x01 : 0);		/* inexact */
+}
+
+CRTFN(unsigned int) crt__statusfp(void)
+{
+	return fp_status(0);
+}
+
+/* The status as it was, the flags then cleared. */
+CRTFN(unsigned int) crt__clearfp(void)
+{
+	return fp_status(1);
+}
+
+/*
  * The _CI* intrinsics cl calls for math functions under /Oi or /Og: the
  * arguments on the x87 stack (one in ST0, or for two, the first in ST1
  * and the second in ST0), popped, and the result left in ST0. The caller
@@ -232,7 +275,7 @@ const struct builtin_export crt_math_exports[] = {
 	E(modf),
 	E(__setusermatherr), E(_hypot), E(_copysign), E(_logb), E(_scalb), E(_nextafter),
 	E(_finite), E(_isnan), E(_fpclass), E(_matherr),
-	E(_control87), E(_controlfp), E(_controlfp_s),
+	E(_control87), E(_controlfp), E(_controlfp_s), E(_clearfp), E(_statusfp),
 	E(sinf), E(cosf), E(sqrtf), E(fabsf), E(powf), E(floorf), E(ceilf),
 #if !defined(__x86_64__)
 	EASM(_CIacos), EASM(_CIasin), EASM(_CIatan), EASM(_CIatan2),

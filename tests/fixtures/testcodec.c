@@ -91,6 +91,14 @@
  *   TESTCODEC_SIZED_OUT   ICM_COMPRESS_GET_FORMAT refuses an output buffer
  *                         whose biSize isn't set to at least a
  *                         BITMAPINFOHEADER's (TxsH263.dll)
+ *   TESTCODEC_NO_INFO     it answers ICM_GETINFO with nothing, though it
+ *                         compresses (SCCodec.dll)
+ *   TESTCODEC_LOCKED      it fails ICM_COMPRESS_BEGIN with ICERR_INTERNAL,
+ *                         as a licence-locked compressor does, and still
+ *                         decompresses (tsccvid.dll)
+ *   TESTCODEC_WRITE_FILE  DRV_LOAD writes testcodec.ini beside the DLL
+ *                         (capavi32.dll writes capdisk.ini); =2 into a
+ *                         new directory, logs, beside it
  * TESTCODEC_ALIGN16=2 takes any height when asked, but begins only with
  * a multiple of 16 (vp31vfw.dll, vp4vfw.dll); TESTCODEC_ALIGN16=3 takes
  * only 320x240, as ones that take a few fixed sizes (ADV601.dll at 640x480,
@@ -171,6 +179,7 @@ static int overrun;
 static int overread;
 static int empty_format, no_keys, align16;
 static int begin_rgb, yuv_upside, needs_dll, key_missing, sized_out;
+static int no_info, locked;	/* TESTCODEC_NO_INFO, TESTCODEC_LOCKED */
 static int blank, pad_out;
 static volatile int zero;
 #define EARLY_SIZE 16	/* what it says before ICM_COMPRESS_BEGIN */
@@ -777,6 +786,33 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 			(v[0] == '1' || v[0] == '2') ? v[0] - '0' : 0;
 		pad_out = GetEnvironmentVariableA("TESTCODEC_PAD_OUT", v,
 						  sizeof(v)) == 1 && v[0] == '1';
+		no_info = GetEnvironmentVariableA("TESTCODEC_NO_INFO", v,
+						  sizeof(v)) == 1 && v[0] == '1';
+		locked = GetEnvironmentVariableA("TESTCODEC_LOCKED", v,
+						 sizeof(v)) == 1 && v[0] == '1';
+		if (GetEnvironmentVariableA("TESTCODEC_WRITE_FILE", v, sizeof(v)) == 1 &&
+		    (v[0] == '1' || v[0] == '2')) {
+			char path[MAX_PATH];
+			DWORD n = GetModuleFileNameA(self, path, sizeof(path));
+			while (n && path[n - 1] != '\\' && path[n - 1] != '/')
+				n--;
+			if (n && n + 19 < sizeof(path)) {
+				static const char ini[] = "[testcodec]\r\n";
+				DWORD put;
+				if (v[0] == '2') {
+					lstrcpyA(path + n, "logs");
+					CreateDirectoryA(path, NULL);
+					lstrcpyA(path + n, "logs\\testcodec.ini");
+				} else
+					lstrcpyA(path + n, "testcodec.ini");
+				HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL,
+						       CREATE_ALWAYS, 0, NULL);
+				if (h != INVALID_HANDLE_VALUE) {
+					WriteFile(h, ini, sizeof(ini) - 1, &put, NULL);
+					CloseHandle(h);
+				}
+			}
+		}
 		if (GetEnvironmentVariableA("TESTCODEC_CHATTY", v, sizeof(v)) == 1 &&
 		    v[0] == '1') {
 			static const char hello[] = "testcodec: hello\n";
@@ -867,6 +903,8 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 		for (;;)
 			*(volatile DWORD *)&inst->magic;
 	case ICM_GETINFO:
+		if (no_info)
+			return 0;
 		if (named_only == 4) {
 			ICINFO *info = (ICINFO *)l1;
 			LRESULT r = get_info(info, (DWORD)l2);
@@ -956,6 +994,8 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 		if ((align16 == 2 && abs_height(in) % 16) ||
 		    (begin_rgb && !ok_rgb(in)))
 			return ICERR_BADFORMAT;
+		if (locked)
+			return ICERR_INTERNAL;
 		release(inst->cprev);
 		if (!(inst->cprev = alloc(frame_bytes(in))))
 			return ICERR_MEMORY;
