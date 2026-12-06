@@ -35,6 +35,7 @@
 #include "common/sanitizer.h"
 #include "loader/modules.h"
 #include "runtime/amd3dnow.h"
+#include "runtime/cpumask.h"
 #include "runtime/crash.h"
 #include "runtime/guard.h"
 #include "runtime/seh.h"
@@ -317,6 +318,9 @@ static void on_fault(int sig, siginfo_t *si, void *ctx)
 	/* 3DNow!, which no current CPU has, carried out in software. */
 	if (sig == SIGILL && si->si_code > 0 && amd3dnow_emulate(uc))
 		return;
+	/* CPUID, with what VFW_CPU hides hidden. */
+	if (cpu_cpuid_emulate(sig, si->si_code, uc))
+		return;
 	if (run_data(sig, si, uc))
 		return;
 
@@ -439,6 +443,10 @@ int crash_install(void)
 		    !((was.sa_flags & SA_SIGINFO) && was.sa_sigaction == on_sigill))
 			old_sigill = was;
 	}
+
+	/* Sanitizer builds don't take SIGSEGV, so can't trap CPUID. */
+	if (!VFW_SANITIZER_BUILD && cpu_mask_install())
+		return -1;
 
 	if (timeout_secs) {
 		pthread_t w;

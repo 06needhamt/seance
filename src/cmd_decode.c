@@ -911,8 +911,13 @@ static int yuv_upside_down(const struct cli_codec *codec,
 		.biSizeImage = (DWORD)(((w * 3 + 3) & ~3) * h),
 	};
 	const BITMAPINFOHEADER *as[2] = { out, &rgb };
-	BYTE *pic[2] = { calloc(1, out->biSizeImage + (size_t)w * h * 2),
-			 malloc(rgb.biSizeImage) };
+	/*
+	 * Guarded, as the main loop's, so that a codec overrunning them here
+	 * faults (and goes unchecked) instead of corrupting the heap.
+	 */
+	BYTE *pic[2] = { guard_alloc(out->biSizeImage + (size_t)w * h * 2,
+				     "output buffer"),
+			 guard_alloc(rgb.biSizeImage, "output buffer") };
 	int ok = pic[0] && pic[1];
 
 	for (int k = 0; k < 2 && ok; k++) {
@@ -941,8 +946,8 @@ static int yuv_upside_down(const struct cli_codec *codec,
 				flipped += abs(v - cli_luma_at(&rgb, pic[1], x, y));
 			}
 	}
-	free(pic[0]);
-	free(pic[1]);
+	guard_free(pic[0]);
+	guard_free(pic[1]);
 	return ok && flipped * 2 < same;
 }
 

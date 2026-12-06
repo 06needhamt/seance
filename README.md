@@ -77,6 +77,16 @@ carries on (`src/runtime/amd3dnow.c`). That is a signal per instruction,
 so slow, but `IsProcessorFeaturePresent` keeps saying what the CPU says,
 so codecs that do ask take their MMX or SSE code instead.
 
+`VFW_CPU` goes the other way, hiding extensions the CPU has, to run the
+code a codec takes on an older CPU: `VFW_CPU=nosse2` hides SSE2 and every
+extension after it (SSE3, SSSE3, SSE4, AVX), `nommx` everything from MMX
+up, `no3dnow` 3DNow!. `IsProcessorFeaturePresent` answers from the mask,
+and so does the `CPUID` instruction a codec runs itself: seance turns on
+the kernel's CPUID faulting (Intel since Ivy Bridge, AMD since Zen 2) and
+answers each `CPUID` in its fault handler (`src/runtime/cpumask.c`). On
+VP3 (`vp31vfw.dll`), whose own SSE2 code corrupts inter frames,
+`VFW_CPU=nosse2` brings every frame to FFmpeg's quality.
+
 A zip of 1,668 old codec DLLs is the widest check. `seance sweep` finds
 507 codecs in it. 130 do a full round trip, 28 decode a test stream
 correctly, 162 more load as decoders with no stream to check them on, and
@@ -1067,6 +1077,7 @@ decodes below 40 dB.
 | `VFW_DIALOG` | `ok` makes modal dialogs and property sheets end with their default button (OK) instead of Cancel |
 | `VFW_ACM_FORMAT` | What `acmFormatChoose` answers: a format tag and, optionally, rate, channels and bits (`1,22050,1,8`), or `cancel` |
 | `VFW_OPEN_FILE`, `VFW_SAVE_FILE` | What `GetOpenFileName` and `GetSaveFileName` answer: a file, or `cancel` (the default) |
+| `VFW_CPU=no<ext>,...` | Hide CPU extensions (`mmx`, `sse`, `sse2`, `sse3`, `ssse3`, `sse4.1`, `sse4.2`, `avx`, `avx2`, each with those after it, and `3dnow`) from `IsProcessorFeaturePresent` and `CPUID` |
 | `VFW_ZERO_MEMORY=0` | Don't zero memory from `malloc`, `operator new` and `HeapAlloc` (zeroed by default) |
 | `VFW_LOW_MEMORY=0` | Don't keep DLL-visible memory below 2 GB |
 | `VFW_ENV_<NAME>=<value>` | Put `NAME=value` in the Windows environment codecs see |
