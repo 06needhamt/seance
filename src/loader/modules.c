@@ -227,6 +227,14 @@ static void error_prefix(const char *prefix)
 	vfw_set_error("%s: %s", prefix, msg);
 }
 
+int mod_any_attaching(void)
+{
+	for (struct module *m = modules; m; m = m->next)
+		if (m->img && !m->builtin && !m->attached && m != main_module)
+			return 1;
+	return 0;
+}
+
 struct module *mod_find(const char *name)
 {
 	char want[256];

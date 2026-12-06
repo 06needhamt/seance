@@ -281,7 +281,7 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 	memcpy(img->sections, p + sec_off, sec_len);
 
 	for (unsigned i = 0; i < img->nsections; i++) {
-		const IMAGE_SECTION_HEADER *s = &img->sections[i];
+		IMAGE_SECTION_HEADER *s = &img->sections[i];
 		char name[9];
 
 		section_name(s, name);
@@ -289,6 +289,18 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 			vfw_set_error("bad PE file: section '%s' lies outside the image",
 				      name);
 			goto fail;
+		}
+		/*
+		 * A section whose raw data the file cuts short (binkw32.dll and
+		 * Rvc32.dll lack their last section's padding): Windows maps
+		 * what the file holds and zero-fills the rest, so do the same.
+		 * One that starts past the end is still an error.
+		 */
+		if (s->SizeOfRawData && s->PointerToRawData < len &&
+		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {
+			if (!s->Misc.VirtualSize)
+				s->Misc.VirtualSize = s->SizeOfRawData;
+			s->SizeOfRawData = (DWORD)(len - s->PointerToRawData);
 		}
 		if (s->SizeOfRawData &&
 		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {

@@ -157,6 +157,24 @@ static void test_bad_arguments(void)
 	CHECK_EQ(timeKillEvent(0x7fffffff), MMSYSERR_INVALPARAM);
 }
 
+/* No mixer devices: BASS only needs the functions to be there. */
+static void test_mixer(void)
+{
+	FN(mm, UINT, mixerGetNumDevs, void);
+	FN(mm, UINT, mixerOpen, void *, UINT, DWORD_PTR, DWORD_PTR, DWORD);
+	FN(mm, UINT, mixerGetDevCapsA, UINT_PTR, void *, UINT);
+	FN(mm, UINT, mixerClose, void *);
+	void *h = (void *)1;
+	BYTE caps[64];
+
+	CHECK_EQ(mixerGetNumDevs(), 0);
+	CHECK_EQ(mixerOpen(&h, 0, 0, 0, 0), MMSYSERR_NODRIVER);
+	CHECK(h == NULL);
+	CHECK_EQ(mixerGetDevCapsA(0, caps, sizeof(caps)), MMSYSERR_BADDEVICEID);
+	CHECK_EQ(mixerClose(NULL), MMSYSERR_INVALHANDLE);
+	CHECK(get_from(mm, "mixerGetLineInfoW") && get_from(mm, "mixerMessage"));
+}
+
 int main(void)
 {
 	CHECK_EQ(runtime_enter(), 0);
@@ -173,6 +191,7 @@ int main(void)
 	test_periodic();
 	test_one_shot();
 	test_event();
+	test_mixer();
 	test_kill_synchronous();
 	test_kill_self();
 

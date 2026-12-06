@@ -839,6 +839,74 @@ CRTFN(int) crt___stdio_common_vsnwprintf_s(ULONGLONG options, WCHAR *buf,
 	return common_sprintf_s(1, options, buf, n, count, fmt, ap);
 }
 
+/*
+ * msvcr80's bounds-checked forms (MFC 9 calls _snprintf_s), with the old
+ * CRT's conventions: %s in a wide format is a wide string, and exponents
+ * have three digits.
+ */
+#define MSVCR_S_OPTIONS (CRT_PRINTF_LEGACY_WIDE_SPECIFIERS | \
+			 CRT_PRINTF_LEGACY_MSVCRT_COMPATIBILITY | \
+			 CRT_PRINTF_LEGACY_THREE_DIGIT_EXPONENTS)
+
+CRTFN(int) crt_vsprintf_s(char *buf, size_t n, const char *fmt, win_va_list ap)
+{
+	return common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+}
+
+CRTFN(int) crt_sprintf_s(char *buf, size_t n, const char *fmt, ...)
+{
+	win_va_list ap;
+	win_va_start(ap, fmt);
+	int r = common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	win_va_end(ap);
+	return r;
+}
+
+CRTFN(int) crt__vsnprintf_s(char *buf, size_t n, size_t count, const char *fmt,
+			    win_va_list ap)
+{
+	return common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+}
+
+CRTFN(int) crt__snprintf_s(char *buf, size_t n, size_t count, const char *fmt, ...)
+{
+	win_va_list ap;
+	win_va_start(ap, fmt);
+	int r = common_sprintf_s(0, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	win_va_end(ap);
+	return r;
+}
+
+CRTFN(int) crt_vswprintf_s(WCHAR *buf, size_t n, const WCHAR *fmt, win_va_list ap)
+{
+	return common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+}
+
+CRTFN(int) crt_swprintf_s(WCHAR *buf, size_t n, const WCHAR *fmt, ...)
+{
+	win_va_list ap;
+	win_va_start(ap, fmt);
+	int r = common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, n, fmt, ap);
+	win_va_end(ap);
+	return r;
+}
+
+CRTFN(int) crt__vsnwprintf_s(WCHAR *buf, size_t n, size_t count,
+			     const WCHAR *fmt, win_va_list ap)
+{
+	return common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+}
+
+CRTFN(int) crt__snwprintf_s(WCHAR *buf, size_t n, size_t count,
+			    const WCHAR *fmt, ...)
+{
+	win_va_list ap;
+	win_va_start(ap, fmt);
+	int r = common_sprintf_s(1, MSVCR_S_OPTIONS, buf, n, count, fmt, ap);
+	win_va_end(ap);
+	return r;
+}
+
 #define E(name) { #name, 0, (void *)crt_##name }
 
 const struct builtin_export crt_printf_exports[] = {
@@ -849,5 +917,7 @@ const struct builtin_export crt_printf_exports[] = {
 	E(_scprintf), E(_vscprintf),
 	E(swprintf), E(vswprintf), E(_snwprintf), E(_vsnwprintf),
 	E(_scwprintf), E(_vscwprintf),
+	E(sprintf_s), E(vsprintf_s), E(_snprintf_s), E(_vsnprintf_s),
+	E(swprintf_s), E(vswprintf_s), E(_snwprintf_s), E(_vsnwprintf_s),
 	BUILTIN_END
 };

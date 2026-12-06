@@ -2097,6 +2097,7 @@ WINFN(HWND) user_SetActiveWindow(HWND hwnd) { return NULL; }
 WINFN(HWND) user_SetCapture(HWND hwnd) { return NULL; }
 WINFN(BOOL) user_ReleaseCapture(void) { return TRUE; }
 WINFN(BOOL) user_SetForegroundWindow(HWND hwnd) { return user_is_window(hwnd); }
+WINFN(BOOL) user_BringWindowToTop(HWND hwnd) { return user_is_window(hwnd); }
 WINFN(HWND) user_GetLastActivePopup(HWND hwnd) { return hwnd; }
 
 /* Properties. */
@@ -3378,6 +3379,7 @@ const struct builtin_export u32_window_exports[] = {
 	E(SetDlgItemTextW),
 	E(SetFocus),
 	E(SetForegroundWindow),
+	E(BringWindowToTop),
 	E(SetParent),
 	E(SetPropA),
 	E(SetPropW),

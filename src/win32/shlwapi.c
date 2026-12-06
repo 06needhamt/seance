@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 
 #include "runtime/builtin.h"
+#include "runtime/teb.h"
 #include "win32/codepage.h"
 #include "win32/internal.h"
 #include "win32/path.h"
@@ -646,10 +647,36 @@ WINFN(BOOL) sl_PathCompactPathA(HDC dc, LPSTR path, UINT dx)
 WINFN(HRESULT) sl_DllGetVersion(DLLVERSIONINFO *v)
 { if(!v || v->cbSize<sizeof(*v)) return E_INVALIDARG; v->dwMajorVersion=6; v->dwMinorVersion=0; v->dwBuildNumber=2900; v->dwPlatformID=2; return S_OK; }
 
+/*
+ * IsOS (ordinal 437; portabledeviceapi.dll): an NT-family workstation of
+ * the version the PEB reports, not a server, not WOW64, no extras.
+ */
+WINFN(BOOL) sl_IsOS(DWORD feature)
+{
+	struct win_peb *peb = peb_get();
+	unsigned v = peb->OSMajorVersion * 100 + peb->OSMinorVersion;
+
+	switch (feature) {
+	case 0x00:			/* OS_WIN32SORGREATER */
+	case 0x01:			/* OS_NT */
+	case 0x03:			/* OS_NT4ORGREATER */
+		return TRUE;
+	case 0x04:			/* OS_WIN2000ORGREATER_ALT */
+	case 0x07:			/* OS_WIN2000ORGREATER */
+		return v >= 500;
+	case 0x12:			/* OS_XPORGREATER */
+		return v >= 501;
+	case 0x14:			/* OS_PROFESSIONAL */
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
 #define E(n) { #n, 0, (void *)sl_##n }
 /* kernelbase.dll (kernel32.c) serves these too, as Windows 7's does. */
 const struct builtin_export shlwapi_exports[] = {
-	E(DllGetVersion), E(PathCanonicalizeA), E(PathCanonicalizeW), E(PathCompactPathA),
+	E(DllGetVersion), { "IsOS", 437, (void *)sl_IsOS }, E(PathCanonicalizeA), E(PathCanonicalizeW), E(PathCompactPathA),
 	E(PathCompactPathExA), E(SHDeleteKeyA), E(SHDeleteKeyW), E(SHDeleteValueA),
 	E(SHDeleteValueW), E(SHGetValueA), E(SHGetValueW), E(SHSetValueA), E(SHSetValueW), E(PathAddBackslashA), E(PathAddBackslashW), E(PathAppendA), E(PathAppendW), E(PathStripToRootA), E(PathStripToRootW),
 	E(PathCombineA), E(PathCombineW), E(PathFileExistsA), E(PathFileExistsW), E(PathFindExtensionA),

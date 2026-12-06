@@ -428,8 +428,9 @@ static void test_truncation_and_corruption(const char *path)
 	CHECK_EQ(vfw_read_file(path, &orig, &len), 0);
 
 	/*
-	 * A truncated file parses exactly when every section's raw data is
-	 * still there (mingw appends a symbol table that is not needed).
+	 * A truncated file parses exactly when every section's raw data
+	 * starts inside it: one cut short is zero-filled, as Windows does
+	 * (mingw appends a symbol table that is not needed).
 	 */
 	struct pe_image *full = pe_parse(orig, len);
 	size_t need = 0;
@@ -438,9 +439,9 @@ static void test_truncation_and_corruption(const char *path)
 	runs_here = full && full->nt.FileHeader.Machine == PE_HOST_MACHINE;
 	for (unsigned i = 0; full && i < full->nsections; i++) {
 		const IMAGE_SECTION_HEADER *s = &full->sections[i];
-		size_t end = (size_t)s->PointerToRawData + s->SizeOfRawData;
-		if (s->SizeOfRawData && end > need)
-			need = end;
+		size_t start = (size_t)s->PointerToRawData + 1;
+		if (s->SizeOfRawData && start > need)
+			need = start;
 	}
 	pe_free(full);
 	CHECK(need > 0 && need <= len);

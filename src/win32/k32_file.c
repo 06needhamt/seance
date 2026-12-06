@@ -1783,6 +1783,26 @@ WINFN(HANDLE) k32_OpenFileMappingA(DWORD access, BOOL inherit, LPCSTR name)
 	return handle_new(obj);
 }
 
+WINFN(HANDLE) k32_OpenFileMappingW(DWORD access, BOOL inherit, LPCWSTR name)
+{
+	char *u = utf16_to_utf8_dup(name);
+	struct kobject *obj = u ? kobj_find_named(u) : NULL;
+
+	free(u);
+	if (!obj || obj->type != KOBJ_MAPPING) {
+		kobj_unref(obj);
+		win_set_error(ERROR_FILE_NOT_FOUND);
+		return NULL;
+	}
+	return handle_new(obj);
+}
+
+WINFN(int) k32_OpenFile(LPCSTR name, void *ofs, UINT style)
+{
+	win_set_error(ERROR_FILE_NOT_FOUND);
+	return -1; /* HFILE_ERROR */
+}
+
 struct view {
 	void *addr;
 	size_t len;
@@ -1952,6 +1972,8 @@ const struct builtin_export k32_file_exports[] = {
 	E(MoveFileExW),
 	E(MoveFileW),
 	E(OpenFileMappingA),
+	E(OpenFileMappingW),
+	E(OpenFile),
 	E(PeekNamedPipe),
 	E(ReadConsoleW),
 	E(ReadFile),

@@ -373,6 +373,21 @@ WINFN(UINT) mm_timeGetDevCaps(UINT *caps, UINT size)
 	return TIMERR_NOERROR;
 }
 
+WINFN(UINT) mm_mixerGetNumDevs(void) { return 0; }
+WINFN(UINT) mm_mixerOpen(void *h, UINT id, DWORD_PTR cb, DWORD_PTR inst, DWORD fl) { if (h) *(void **)h = NULL; return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerClose(void *h) { return MMSYSERR_INVALHANDLE; }
+WINFN(UINT) mm_mixerGetDevCapsA(UINT_PTR id, void *caps, UINT n) { return MMSYSERR_BADDEVICEID; }
+WINFN(UINT) mm_mixerGetDevCapsW(UINT_PTR id, void *caps, UINT n) { return MMSYSERR_BADDEVICEID; }
+WINFN(UINT) mm_mixerGetLineInfoA(void *h, void *li, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetLineInfoW(void *h, void *li, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetLineControlsA(void *h, void *lc, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetLineControlsW(void *h, void *lc, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetControlDetailsA(void *h, void *cd, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetControlDetailsW(void *h, void *cd, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerSetControlDetails(void *h, void *cd, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(UINT) mm_mixerGetID(void *h, UINT *id, DWORD fl) { return MMSYSERR_NODRIVER; }
+WINFN(DWORD) mm_mixerMessage(void *h, UINT msg, DWORD_PTR a, DWORD_PTR b) { return MMSYSERR_NODRIVER; }
+
 #define E(name) { #name, 0, (void *)mm_##name }
 
 static const struct builtin_export exports[] = {
@@ -391,6 +406,20 @@ static const struct builtin_export exports[] = {
 	E(timeEndPeriod),
 	E(timeGetDevCaps),
 	E(timeGetTime),
+	E(mixerGetNumDevs),
+	E(mixerOpen),
+	E(mixerClose),
+	E(mixerGetDevCapsA),
+	E(mixerGetDevCapsW),
+	E(mixerGetLineInfoA),
+	E(mixerGetLineInfoW),
+	E(mixerGetLineControlsA),
+	E(mixerGetLineControlsW),
+	E(mixerGetControlDetailsA),
+	E(mixerGetControlDetailsW),
+	E(mixerSetControlDetails),
+	E(mixerGetID),
+	E(mixerMessage),
 	E(timeKillEvent),
 	E(timeSetEvent),
 	E(waveOutClose),

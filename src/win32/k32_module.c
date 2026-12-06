@@ -137,7 +137,9 @@ static int in_unpacker(const void *ret)
 {
 	struct module *c = win_caller_module(ret);
 
-	if (!c || !c->img || c->attached)
+	if (!c)
+		return mod_any_attaching(); /* packer code in allocated memory */
+	if (!c->img || c->attached)
 		return 0;
 	uintptr_t rva = (uintptr_t)((const BYTE *)ret - c->base);
 	DWORD ep = c->img->nt.OptionalHeader.AddressOfEntryPoint;
@@ -146,10 +148,17 @@ static int in_unpacker(const void *ret)
 		DWORD size = s->Misc.VirtualSize > s->SizeOfRawData ?
 			     s->Misc.VirtualSize : s->SizeOfRawData;
 		const DWORD rwx = IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE;
-		if (rva >= s->VirtualAddress && rva - s->VirtualAddress < size)
-			return (s->Characteristics & rwx) == rwx &&
-			       ep >= s->VirtualAddress &&
-			       ep - s->VirtualAddress < size;
+		if (rva >= s->VirtualAddress && rva - s->VirtualAddress < size) {
+			int has_ep = ep >= s->VirtualAddress &&
+				     ep - s->VirtualAddress < size;
+			int first_code = 1;
+			for (unsigned j = 0; j < i; j++)
+				if (c->img->sections[j].Characteristics &
+				    IMAGE_SCN_MEM_EXECUTE)
+					first_code = 0;
+			return has_ep && ((s->Characteristics & rwx) == rwx ||
+					  !first_code);
+		}
 	}
 	return 0;
 }

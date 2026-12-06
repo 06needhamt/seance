@@ -259,6 +259,22 @@ static void test_kernelbase(void)
 }
 
 /* PathCanonicalize and PathCompactPathEx (ffdshow.ax). */
+/* IsOS, by ordinal as its callers import it. */
+static void test_isos(void)
+{
+	BOOL (WINAPI *IsOS)(DWORD) = (BOOL (WINAPI *)(DWORD))mod_get_ordinal(dll, 437);
+
+	CHECK(IsOS != NULL);
+	if (!IsOS)
+		return;
+	CHECK(IsOS(1));			/* OS_NT */
+	CHECK(IsOS(7));			/* OS_WIN2000ORGREATER */
+	CHECK(!IsOS(0x1d));		/* OS_ANYSERVER */
+	CHECK(!IsOS(0x1e));		/* OS_WOW6432 */
+	CHECK(!IsOS(0x9999));
+	CHECK(mod_get_proc(dll, "IsOS") == (void *)IsOS);
+}
+
 static void test_canonicalize(void)
 {
 	FN(BOOL, PathCanonicalizeA, LPSTR, LPCSTR);
@@ -301,6 +317,7 @@ int main(void)
 		test_paths();
 		test_wide();
 		test_canonicalize();
+		test_isos();
 		mod_free(dll);
 	}
 	test_kernelbase();

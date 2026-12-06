@@ -362,12 +362,12 @@ static void test_privileged_instr(void)
  * An unpacking stub that binds a missing import through GetProcAddress gets
  * a trap, as the loader binds it; ordinary code probing for it gets NULL.
  */
-static void test_unpacker_fixture(void)
+static void unpacker_fixture(const char *name)
 {
-	struct module *m = mod_load(fixture("pe_unpacker.dll"), NULL);
+	struct module *m = mod_load(fixture(name), NULL);
 	CHECK(m != NULL);
 	if (!m) {
-		fprintf(stderr, "  %s\n", vfw_error());
+		fprintf(stderr, "  %s: %s\n", name, vfw_error());
 		return;
 	}
 	int (CDECL *bound)(void) = mod_get_proc(m, "up_bound");
@@ -378,6 +378,16 @@ static void test_unpacker_fixture(void)
 		CHECK_EQ(probe(), 1);
 	}
 	mod_free(m);
+}
+
+/*
+ * The stub is either in a writable code section (UPX) or in a second,
+ * read-execute code section holding the entry point (Armadillo).
+ */
+static void test_unpacker_fixture(void)
+{
+	unpacker_fixture("pe_unpacker.dll");
+	unpacker_fixture("pe_unpacker2.dll");
 }
 
 /*

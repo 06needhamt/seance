@@ -197,6 +197,12 @@ static void test_classes_and_windows(void)
 	CHECK_STR(log_buf, "nccreate,create,show");
 	CHECK_STR(created_name, "caf\xe9");
 	CHECK(IsWindow(h) && IsWindowVisible(h));
+	{
+		/* The Morgan codecs raise their trial window with it. */
+		FN(BOOL, BringWindowToTop, HWND);
+		CHECK(BringWindowToTop(h));
+		CHECK(!BringWindowToTop((HWND)(ULONG_PTR)0xdead0));
+	}
 	char buf[64];
 	CHECK_EQ(GetWindowTextA(h, buf, sizeof(buf)), 4);
 	CHECK_STR(buf, "caf\xe9");

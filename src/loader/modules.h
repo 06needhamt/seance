@@ -42,6 +42,7 @@ struct module {
  * Set VFW_FORCE_RELOC=1 to load every image away from its preferred base.
  */
 struct module *mod_load(const char *name, struct module *importer);
+int mod_any_attaching(void);
 
 /*
  * DLLs a DLL looked for with LoadLibrary and didn't find, as companions it

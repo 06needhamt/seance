@@ -4,7 +4,8 @@
  * (LAV Filters) import: _time64 and friends, _stat64, _strtoi64,
  * _aligned_malloc, and the locale accessors of the CRT's headers. Also a
  * few others that DLLs in the codec zip import: _i64toa and _ui64toa,
- * memcpy_s and memmove_s (mfc90), _strset and _strnset, and mbtowc.
+ * memcpy_s, memmove_s and the bounds-checked string copies (mfc90),
+ * _strset and _strnset, and mbtowc.
  */
 #include <errno.h>
 #include <malloc.h>
@@ -342,6 +343,74 @@ CRTFN(int) crt_mbtowc(WCHAR *dst, const char *s, size_t n)
 	return -1;
 }
 
+/*
+ * The bounds-checked string copies (msvcr80 on; MFC 9's DllMain calls
+ * _mbsnbcpy_s and wcsncpy_s). On a bad argument or a copy that doesn't
+ * fit, the destination is emptied and EINVAL or ERANGE returned. A count
+ * of _TRUNCATE copies what fits and returns STRUNCATE.
+ */
+#define CRT_TRUNCATE ((size_t)-1)
+#define CRT_STRUNCATE 80
+
+#define SECURE_COPY(fn, T)						\
+static int fn(T *d, size_t size, const T *s, size_t n, int append)	\
+{									\
+	size_t at = 0, i;						\
+									\
+	if (!d || !size)						\
+		return errno = EINVAL;					\
+	if (append) {							\
+		while (at < size && d[at])				\
+			at++;						\
+		if (at == size) {					\
+			d[0] = 0;					\
+			return errno = EINVAL;				\
+		}							\
+	}								\
+	if (!s) {							\
+		d[0] = 0;						\
+		return errno = EINVAL;					\
+	}								\
+	for (i = 0; i < n && s[i]; i++) {				\
+		if (at + i + 1 >= size) {				\
+			if (n == CRT_TRUNCATE) {			\
+				d[at + i] = 0;				\
+				return CRT_STRUNCATE;			\
+			}						\
+			d[0] = 0;					\
+			return errno = ERANGE;				\
+		}							\
+		d[at + i] = s[i];					\
+	}								\
+	d[at + i] = 0;							\
+	return 0;							\
+}
+SECURE_COPY(copy_s, char)
+SECURE_COPY(wcopy_s, WCHAR)
+
+CRTFN(int) crt_strcpy_s(char *d, size_t size, const char *s) { return copy_s(d, size, s, CRT_TRUNCATE - 1, 0); }
+CRTFN(int) crt_strncpy_s(char *d, size_t size, const char *s, size_t n) { return copy_s(d, size, s, n, 0); }
+CRTFN(int) crt_strcat_s(char *d, size_t size, const char *s) { return copy_s(d, size, s, CRT_TRUNCATE - 1, 1); }
+CRTFN(int) crt_strncat_s(char *d, size_t size, const char *s, size_t n) { return copy_s(d, size, s, n, 1); }
+CRTFN(int) crt_wcscpy_s(WCHAR *d, size_t size, const WCHAR *s) { return wcopy_s(d, size, s, CRT_TRUNCATE - 1, 0); }
+CRTFN(int) crt_wcsncpy_s(WCHAR *d, size_t size, const WCHAR *s, size_t n) { return wcopy_s(d, size, s, n, 0); }
+CRTFN(int) crt_wcscat_s(WCHAR *d, size_t size, const WCHAR *s) { return wcopy_s(d, size, s, CRT_TRUNCATE - 1, 1); }
+CRTFN(int) crt_wcsncat_s(WCHAR *d, size_t size, const WCHAR *s, size_t n) { return wcopy_s(d, size, s, n, 1); }
+
+/* At most n bytes; the ANSI code page here has no lead bytes to keep whole. */
+CRTFN(int) crt__mbsnbcpy_s(unsigned char *d, size_t size, const unsigned char *s, size_t n)
+{
+	return copy_s((char *)d, size, (const char *)s, n, 0);
+}
+
+/*
+ * msvcr80 on: frees the names type_info::name cached for a module that is
+ * unloading (MFC 9's DllMain). Those names stay, as ~type_info leaves them.
+ */
+CRTFN(void) crt___clean_type_info_names_internal(void *list)
+{
+}
+
 #define E(n) { #n + 0, 0, (void *)crt_##n }
 #define M(name, fn) { name, 0, (void *)fn }
 
@@ -352,6 +421,16 @@ const struct builtin_export crt_modern_exports[] = {
 	M("_ui64toa", crt__ui64toa),
 	M("memcpy_s", crt_memcpy_s),
 	M("memmove_s", crt_memmove_s),
+	M("strcpy_s", crt_strcpy_s),
+	M("strncpy_s", crt_strncpy_s),
+	M("strcat_s", crt_strcat_s),
+	M("strncat_s", crt_strncat_s),
+	M("wcscpy_s", crt_wcscpy_s),
+	M("wcsncpy_s", crt_wcsncpy_s),
+	M("wcscat_s", crt_wcscat_s),
+	M("wcsncat_s", crt_wcsncat_s),
+	M("_mbsnbcpy_s", crt__mbsnbcpy_s),
+	M("__clean_type_info_names_internal", crt___clean_type_info_names_internal),
 	M("_strnset", crt__strnset),
 	M("_strset", crt__strset),
 	M("mbtowc", crt_mbtowc),
