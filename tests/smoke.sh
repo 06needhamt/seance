@@ -602,6 +602,19 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	VFW_ENV_TESTCODEC_EMPTY_FORMAT=1 $emu "$harness" encode \
 		"$fixtures/testcodec.dll" "$work/noise.y4m" -o "$work/x.avi" 2>&1 |
 		grep -q "gives no output format (0x0)"
+	# --realtime: 5 frames at 20 fps take at least 4 intervals (200 ms).
+	{
+		printf 'YUV4MPEG2 W16 H16 F20:1 Ip A1:1 C420jpeg\n'
+		for n in 1 2 3 4 5; do
+			printf 'FRAME\n'
+			head -c 384 /dev/urandom
+		done
+	} >"$work/five.y4m"
+	t0=$(date +%s%N)
+	$emu "$harness" encode "$fixtures/testcodec.dll" "$work/five.y4m" \
+		-o "$work/rt.avi" --realtime 2>/dev/null
+	t1=$(date +%s%N)
+	test $(((t1 - t0) / 1000000)) -ge 200
 	VFW_ENV_TESTCODEC_NO_KEYS=1 $emu "$harness" encode \
 		"$fixtures/testcodec.dll" "$work/noise.y4m" \
 		-o "$work/nokeys.avi" 2>/dev/null

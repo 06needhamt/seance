@@ -776,7 +776,10 @@ The keyframe flags in the AVI index are the codec's, except that the
 first frame is always one (some codecs flag none). `--state` sets a
 codec state saved earlier with `--save-state` (`ICM_SETSTATE` /
 `ICM_GETSTATE`), and `--odml` writes OpenDML indexes even for small
-files; files over 1 GB always get them.
+files; files over 1 GB always get them. `--realtime` gives a VfW codec
+its frames no faster than the frame rate (a frame interval and 2 ms
+apart), for codecs whose rate control times frames against the clock:
+Intel's H.261 refuses a delta frame that comes early.
 
 For a DirectShow `.ax` server, `encode` selects its video encoder (or the
 class named by `--clsid`), negotiates the source or a converted standard raw
