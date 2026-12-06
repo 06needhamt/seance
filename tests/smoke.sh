@@ -635,6 +635,21 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 		"$work/sweep3.txt"
 	$emu "$harness" sweep "$work/sweep" --size 64x48 --frames 3 \
 		--compare "$work/sweep1.tsv" | grep -q "^  none$"
+	# A licence-locked compressor that decodes its own FOURCC is a
+	# decoder; a codec silent to ICM_GETINFO that compresses still works;
+	# and what a codec writes beside itself is noted, in the copy only.
+	VFW_ENV_TESTCODEC_LOCKED=1 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--tsv "$work/sweep4.tsv" >/dev/null
+	grep -q "^	testcodec.dll	VfW	TST0	decoder		.*ICERR_INTERNAL" \
+		"$work/sweep4.tsv"
+	VFW_ENV_TESTCODEC_NO_INFO=1 $emu "$harness" probe \
+		"$work/sweep/testcodec.dll" >/dev/null 2>&1
+	VFW_ENV_TESTCODEC_WRITE_FILE=1 $emu "$harness" sweep \
+		"$work/sweep/testcodec.dll" --size 64x48 --frames 3 \
+		--tsv "$work/sweep5.tsv" >/dev/null
+	grep -q "it wrote testcodec.ini" "$work/sweep5.tsv"
+	test ! -e "$work/sweep/testcodec.ini"
 	# A decoder that gives nothing (as YUV, mhuffyuv.dll; or as anything)
 	# is tried as BGR24, and is no round trip if that doesn't help either;
 	# one that pads its output is measured on the picture's part of it.

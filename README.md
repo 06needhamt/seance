@@ -939,8 +939,10 @@ the codec was given, its bit rate, and the message it stopped with:
   top-left of it. A round trip below 10 dB is decoded again to BGR24,
   as a decoder's own choice of output can be the broken one. If that
   doesn't help, the codec "encodes" but doesn't round-trip.
-- A VfW codec that compresses to nothing but decompresses its own FOURCC
-  is a `decoder`.
+- A VfW codec that decompresses its own FOURCC but compresses to
+  nothing, takes no input to compress, or fails `ICM_COMPRESS_BEGIN` with
+  `ICERR_ERROR` or `ICERR_INTERNAL` (a licence-locked compressor) is a
+  `decoder`.
 - A decoder is then given streams of what it takes, and what it makes is
   measured against what they should decode to: those `--samples <dir>`
   lists, and what the sweep's own encoders made (each FOURCC or format
@@ -973,6 +975,12 @@ the sweep exits 1 if any codec got worse (a worse result, or 0.5 dB less).
 Each step gets `VFW_TIMEOUT` (`--timeout`, 30 seconds), and the rest of
 the environment (`VFW_ROOT`, the registry) as it is. `--keep <dir>` keeps
 the files made.
+
+The codecs run from a copy of their directories (subdirectories are
+linked, not copied), as some write files beside themselves or even delete
+them. A codec's note says what it wrote, changed or deleted there, and
+the copy is put back as it was before the next codec runs. `--in-place`
+runs them where they are instead.
 
 ```sh
 tests/audio_codecs.sh build/seance LAVAudio.ax /tmp/work
