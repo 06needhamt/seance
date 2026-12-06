@@ -301,6 +301,8 @@ struct pe_image *pe_parse(const void *buf, size_t len)
 			if (!s->Misc.VirtualSize)
 				s->Misc.VirtualSize = s->SizeOfRawData;
 			s->SizeOfRawData = (DWORD)(len - s->PointerToRawData);
+			img->cut_from = s->VirtualAddress + s->SizeOfRawData;
+			img->cut_to = s->VirtualAddress + section_vsize(s);
 		}
 		if (s->SizeOfRawData &&
 		    !range_ok(s->PointerToRawData, s->SizeOfRawData, len)) {
@@ -580,6 +582,20 @@ int pe_map(struct pe_image *img, unsigned flags)
 	}
 	if (!relocs) {
 		vfw_set_error("bad PE file: relocation directory out of range");
+		goto fail;
+	}
+	/*
+	 * Relocations the file cuts short (Rvc32.dll as one archive has it):
+	 * applying the rest would leave addresses pointing at the preferred
+	 * base, and the DLL would crash later, somewhere less obvious.
+	 */
+	if (img->cut_from < img->cut_to &&
+	    d->VirtualAddress < img->cut_to &&
+	    (uint64_t)d->VirtualAddress + d->Size > img->cut_from) {
+		vfw_set_error("the file ends inside its relocations, so it "
+			      "cannot be loaded away from its preferred base "
+			      "0x%08llx (is it truncated?)",
+			      (unsigned long long)o->ImageBase);
 		goto fail;
 	}
 	if (pe_relocate(img->base, o->SizeOfImage, relocs, d->Size, delta))

@@ -419,6 +419,8 @@ static DWORD rng(void)
 	return rng_state;
 }
 
+static int cut_tested;
+
 static void test_truncation_and_corruption(const char *path)
 {
 	void *orig;
@@ -457,6 +459,35 @@ static void test_truncation_and_corruption(const char *path)
 		}
 	}
 	CHECK_EQ(wrong, 0);
+
+	/*
+	 * Cut inside the relocations (when theirs is the last section the
+	 * file holds): the image still maps at its preferred base, but not
+	 * away from it, with half its relocations missing.
+	 */
+	full = pe_parse(orig, len);
+	const IMAGE_DATA_DIRECTORY *rd = full ?
+		pe_dir(full, IMAGE_DIRECTORY_ENTRY_BASERELOC) : NULL;
+	size_t cut = 0;
+	for (unsigned i = 0; rd && i < full->nsections; i++) {
+		const IMAGE_SECTION_HEADER *s = &full->sections[i];
+		if (rd->VirtualAddress >= s->VirtualAddress &&
+		    rd->VirtualAddress < s->VirtualAddress + s->SizeOfRawData &&
+		    rd->Size > 8 && s->PointerToRawData + 1 == need)
+			cut = s->PointerToRawData +
+			      (rd->VirtualAddress - s->VirtualAddress) + 8;
+	}
+	pe_free(full);
+	if (cut && runs_here) {
+		struct pe_image *img = pe_parse(orig, cut);
+		CHECK(img != NULL);
+		CHECK(img && pe_map(img, PE_MAP_FORCE_RELOC) != 0);
+		pe_free(img);
+		img = pe_parse(orig, cut);
+		CHECK(img && pe_map(img, 0) == 0);
+		pe_free(img);
+		cut_tested++;
+	}
 
 	/* Random corruption; whatever still parses must walk safely. */
 	BYTE *buf = malloc(len);
@@ -585,5 +616,6 @@ int main(void)
 	test_truncation_and_corruption(fixture32("pe_tls.dll"));
 	test_truncation_and_corruption(fixture32("testcodec.dll"));
 	test_pe64();
+	fprintf(stderr, "test_pe_parse: %d images cut inside their relocations\n", cut_tested);
 	return test_summary("test_pe_parse");
 }
