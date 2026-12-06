@@ -56,7 +56,7 @@ what was done and what it gave.
 | Amv2Codec.dll (AMV2) | VfW | **works**: 3 inputs × BGR32; 30–32 dB because this build stamps an "AMV2 VideoCodec" logo |
 | lsvxdec.dll, psiv.dll, vdowave.drv | VfW decoders | **work** on their samples, every output format |
 | SN4Codec.dll (SN40) | VfW | decoding **works** (I420/YV12/BGR24); encoding broken, see below |
-| WavLor.dll (Verint ADV1) | VfW decoder | **works** on the ADV1 sample; can't read ADV601's own output (a different ADV1 variant); its ANSI name now reads right (**H12**) |
+| WavLor.dll (Verint ADV1) | VfW decoder | **works** on the ADV1 sample, on wavelet.dll's output, and on ADV601's with `decode --size` (see below); its ANSI name now reads right (**H12**) |
 | TRICDC32.DRV (Trident ty0n) | VfW decoder | **works** on the ty0n sample (BGR24, RGB555); opens as `rtc3` by itself, found in its code (**H6**) |
 | wnvwinx.dll (WINX 2.9) | VfW | **works**: opens as `WINX` by itself (**H6**); 3 × 7 paths |
 | ADV601.dll (ADV1 1.11) | VfW | **works** since **H1**: 42.6 dB |
@@ -372,11 +372,30 @@ paths.
 - **Sif1Dec.ax:** its BGR24 output starts one row into the sample (H8).
 - **LCODCCMW2E.dll:** its "RGB8" output type has a 24-bit header and
   carries 24-bit frames (H8).
-- **ADV601.dll vs WavLor.dll vs wavelet.dll:** all three use the ADV1
-  FOURCC but aren't compatible with each other. wavelet.dll crashes on
-  ADV601's output, and ADV601 decodes wavelet.dll's output at 11.8 dB.
-  WavLor only decodes the reference sample, and only at its own cropped
-  size (348x235 for 360x243).
+- **ADV601.dll vs WavLor.dll vs wavelet.dll:** one ADV1 bitstream, read
+  the same by all three, but ADV601.dll codes a whole NTSC field: a
+  320x240 picture as 320x243 and 640x480 as 640x486, labelled with the
+  height it was given. Its decoder takes a 240 (480) label to mean 243
+  (486) lines; wavelet.dll and WavLor take the label as it is. Hence the
+  apparent incompatibility: wavelet.dll crashed on ADV601's 320x240
+  output and ADV601 decoded wavelet.dll's at 11.8 dB. Black-box checks
+  (December 2026):
+  - ADV601's 320x240 output, decoded with `--size 320x243`: wavelet.dll
+    42.2 dB, WavLor 42.2 dB, ADV601 42.2 dB (the same as without it). Its
+    640x480 output with `--size 640x486`: wavelet.dll 39.3 dB.
+  - At 720x486 the two encoders' output decodes either way (38–39 dB).
+  - wavelet.dll encoding 320x243 is decoded by ADV601.dll exactly as by
+    wavelet.dll itself. ADV601.dll can't read a stream coded at 240
+    lines at all: it always assumes the field.
+  - The frames carry no picture size (each starts `ffffffff 00000040`
+    and 12 zero bytes, then 42 marker-separated sub-bands a field), and
+    both encoders write the same 8 bytes of extra data, so which height
+    a stream was coded at can't be told from the file.
+  - The public sample (360x243, 84 sub-band markers a chunk where the
+    encoders write 42) decodes identically
+    with ADV601.dll and wavelet.dll; WavLor crops it to 348x235.
+  So: read any ADV1 with wavelet.dll or WavLor, adding `--size` with
+  243 (486) lines for a 240 (480)-line file ADV601.dll made.
 - **wnvwinx.dll:** accepts any FOURCC in `ICM_DECOMPRESS_QUERY`, the WNV1
   sample included, but decodes only WINX. Converting between packed YUV
   and RGB flips the picture.

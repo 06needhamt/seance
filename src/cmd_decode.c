@@ -78,6 +78,9 @@ static int usage(void)
 		"                       C444p10, ...) instead of 8-bit 4:2:0, and\n"
 		"                       the format the decoder prefers is taken\n"
 		"  --stream <n>         the stream (default: the first video)\n"
+		"  --size <WxH>         the picture size to tell the decoder, for a\n"
+		"                       stream whose header gives it wrongly (one\n"
+		"                       coded at 243 lines, labelled 240)\n"
 		"  --start <pos>        first frame to write, or a time (2.5s);\n"
 		"                       decoding starts at the keyframe before it\n"
 		"  --frames <n>         number of frames to write (default: all)\n"
@@ -1009,6 +1012,7 @@ int cmd_decode(int argc, char **argv)
 	const char *state_path = NULL;
 	unsigned long start = 0, count = (unsigned long)-1, stream = (unsigned long)-1;
 	int keep_going = 0, want_audio = 0;
+	LONG size_w = 0, size_h = 0;
 	enum output_kind kind;
 	struct audio_codec_job job = { .source.stream = -1, .quality = -1 };
 
@@ -1063,6 +1067,9 @@ int cmd_decode(int argc, char **argv)
 		} else if (!strcmp(a, "--stream") && v) {
 			if (cli_parse_count(a, argv[++i], &stream))
 				return 2;
+		} else if (!strcmp(a, "--size") && v) {
+			if (cli_parse_size(a, argv[++i], &size_w, &size_h))
+				return 2;
 		} else if ((a[0] == '-' && a[1]) || (target && path))
 			return usage();
 		else if (!target)
@@ -1077,7 +1084,7 @@ int cmd_decode(int argc, char **argv)
 	if (strcmp(path, "-") && rm_sniff(path)) {
 		if (fourcc || clsid_arg || forced || native || state_path ||
 		    job.sample != AUDIO_NONE || job.has_start ||
-		    job.has_duration) {
+		    job.has_duration || size_w) {
 			fprintf(stderr, "seance: a RealMedia file takes -o, "
 				"--format, --stream, --frames and "
 				"--keep-going\n");
@@ -1099,9 +1106,10 @@ int cmd_decode(int argc, char **argv)
 			    out_path, audio_only_kinds,
 			    !format && output_is_null(out_path) ? target : NULL,
 			    clsid_arg, 0)) {
-		if (fourcc || forced || native || count != (unsigned long)-1) {
+		if (fourcc || forced || native || count != (unsigned long)-1 ||
+		    size_w) {
 			fprintf(stderr, "seance: --fourcc, --output-format, "
-				"--native and --frames are for video\n");
+				"--native, --frames and --size are for video\n");
 			return 2;
 		}
 		if (clsid_arg && parse_clsid(clsid_arg, &job.clsid_value)) {
@@ -1181,6 +1189,17 @@ int cmd_decode(int argc, char **argv)
 		goto done;
 	}
 	memcpy(in, s->format, s->format_size);
+	/* What the stream really holds, where its header says otherwise. */
+	if (size_w) {
+		if (size_w != in->biWidth || size_h != labs(in->biHeight))
+			fprintf(stderr, "seance: decoding %s as %ldx%ld, not %ldx%ld "
+				"as its header says\n", path, (long)size_w,
+				(long)size_h, (long)in->biWidth,
+				labs(in->biHeight));
+		in->biWidth = size_w;
+		in->biHeight = in->biHeight < 0 ? -size_h : size_h;
+		in->biSizeImage = 0;
+	}
 
 	struct pe_image *image = strcmp(target, "auto") ? pe_open(target) : NULL;
 	int directshow = image && dshow_is_server(image);
@@ -1426,8 +1445,8 @@ int cmd_decode(int argc, char **argv)
 		goto done;
 	}
 	fprintf(stderr, "%s: %lu frame%s, %ldx%ld '%s' -> %s -> %s", out_path,
-		written, written == 1 ? "" : "s", (long)bih->biWidth,
-		(long)(bih->biHeight < 0 ? -bih->biHeight : bih->biHeight),
+		written, written == 1 ? "" : "s", (long)in->biWidth,
+		(long)(in->biHeight < 0 ? -in->biHeight : in->biHeight),
 		fourcc_str(bih->biCompression, fcc),
 		conv ? image_format_name(conv) : "(as is)", output_kind_name(kind));
 	if (decoded)
