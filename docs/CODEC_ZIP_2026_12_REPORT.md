@@ -426,7 +426,7 @@ there. `capavi32` is noted as writing `capdisk.ini`.
 cmake --preset default && cmake --build --preset default
 tests/gen_samples.sh /tmp/samples
 home=$(mktemp -d)   # a fresh one each run: no vfw.ini or registry left over
-HOME=$home VFW_ROOT=$home/.seance \
+env -u VFW_INI -u VFW_REGISTRY HOME=$home VFW_ROOT=$home/.seance \
   build/seance sweep /path/to/codecs --samples /tmp/samples \
   --tsv sweep.tsv --markdown sweep.md --keep keep --timeout 30
 ```

@@ -229,10 +229,14 @@ static void error_prefix(const char *prefix)
 
 int mod_any_attaching(void)
 {
-	for (struct module *m = modules; m; m = m->next)
+	int found = 0;
+
+	LOCK();
+	for (struct module *m = modules; m && !found; m = m->next)
 		if (m->img && !m->builtin && !m->attached && m != main_module)
-			return 1;
-	return 0;
+			found = 1;
+	UNLOCK();
+	return found;
 }
 
 struct module *mod_find(const char *name)
