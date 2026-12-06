@@ -1219,6 +1219,18 @@ the test checks only what the hardware and the emulator agree on.
       the same sweep results with and without the emulator.
     - The rest are libraries, not codecs.
 
+### The codec zip, December 2026
+
+A larger zip (1,762 files, 498 codecs) was swept at `ae7b439`:
+- 149 codecs round-trip, 26 decoders check out against a sample, 167 more
+  load as decoders, and 31 encode only;
+- 125 fail or crash, 18 of them because of seance or its sweep.
+
+The results, and the plan for what seance should change (S1–S14: missing
+APIs, Armadillo-style unpackers, a truncated last section, stub system DLLs,
+decode-only VfW codecs in the sweep), are in
+[CODEC_ZIP_2026_12_REPORT.md](CODEC_ZIP_2026_12_REPORT.md).
+
 ## In-repository baseline
 
 For comparison, the same command over `build/fixtures` examined 23 fixture
