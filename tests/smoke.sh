@@ -245,7 +245,7 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 	d=$fixtures/testdmo.dll
 	strict=
 	[ "$low" = 1 ] && strict=STRICT
-	for mode in "" NOTACCEPTING $strict; do
+	for mode in "" NOTACCEPTING AUDIO_UNTYPED $strict; do
 		env ${mode:+VFW_ENV_TESTDMO_$mode=1} $emu "$harness" encode "$d" \
 			"$work/in.wav" -o "$work/dmo.avi" 2>/dev/null
 		cmp -s "$work/t.avi" "$work/dmo.avi" || {

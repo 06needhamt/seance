@@ -783,6 +783,23 @@ static void test_ntdll_printf(void)
 	mod_free(nt);
 }
 
+/* _statusfp and _clearfp: the x87 and SSE flags, in MSVC's _SW_* bits. */
+static void test_fp_status(void)
+{
+	unsigned (CDECL *statusfp)(void) = get("_statusfp");
+	unsigned (CDECL *clearfp)(void) = get("_clearfp");
+	volatile double zero = 0.0, one = 1.0, r;
+
+	clearfp();
+	CHECK_EQ(statusfp(), 0);
+	r = one / zero;			/* divide by zero: _SW_ZERODIVIDE */
+	(void)r;
+	CHECK(statusfp() & 0x08);
+	r = one / 3.0;			/* inexact: _SW_INEXACT */
+	CHECK(clearfp() & 0x09);
+	CHECK_EQ(statusfp(), 0);
+}
+
 int main(void)
 {
 	const char *tmpdir = getenv("TMPDIR");
@@ -801,6 +818,7 @@ int main(void)
 	CHECK(crt != NULL);
 	if (crt) {
 		test_msvcrt_semantics();
+		test_fp_status();
 		test_long();
 		test_secure();
 		test_printf();

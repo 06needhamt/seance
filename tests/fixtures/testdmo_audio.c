@@ -17,6 +17,9 @@
  *                        32-bit float, as GetOutputCurrentType then says
  *   TESTDMO_AUDIO_RATE   from the second packet on, GetOutputCurrentType
  *                        claims twice the sample rate
+ *   TESTDMO_AUDIO_UNTYPED the encoder's output type leaves the major and
+ *                        format types empty (GUID_NULL), as the WMA
+ *                        encoder DMOs do; SetOutputType still wants them
  *   TESTDMO_NOTACCEPTING every other ProcessInput is refused
  *   TESTDMO_STRICT       every pointer handed in must be below 2 GB
  */
@@ -50,7 +53,7 @@ struct admo {
 	ICodecAPI api;
 	LONG refs;
 	BOOL encoder;
-	BOOL split, hold, to_float, rate, refuse, strict;
+	BOOL split, hold, to_float, rate, refuse, strict, untyped;
 	DMO_MEDIA_TYPE in, out;
 	BOOL in_set, out_set;
 	DWORD bitrate, inputs, packets;
@@ -378,8 +381,14 @@ static HRESULT WINAPI dmo_output_type(IMediaObject *p, DWORD stream,
 		return DMO_E_NO_MORE_ITEMS;
 	if (!mt)
 		return S_OK;
-	if (d->encoder)
-		return made_type(d, mt);
+	if (d->encoder) {
+		HRESULT hr = made_type(d, mt);
+		if (SUCCEEDED(hr) && d->untyped) {
+			zero(&mt->majortype, sizeof(GUID));
+			zero(&mt->formattype, sizeof(GUID));
+		}
+		return hr;
+	}
 	WAVEFORMATEX *in = type_wfx(&d->in);
 	return pcm_type(mt, FALSE, in->wBitsPerSample, in->nChannels,
 			in->nSamplesPerSec, index == 1);
@@ -975,6 +984,7 @@ HRESULT testdmo_audio_create(BOOL encoder, REFIID iid, void **out)
 	d->hold = env_on("TESTDMO_AUDIO_HOLD");
 	d->to_float = env_on("TESTDMO_AUDIO_FLOAT");
 	d->rate = env_on("TESTDMO_AUDIO_RATE");
+	d->untyped = env_on("TESTDMO_AUDIO_UNTYPED");
 	d->refuse = env_on("TESTDMO_NOTACCEPTING");
 	d->strict = env_on("TESTDMO_STRICT");
 	InterlockedIncrement(&objects);

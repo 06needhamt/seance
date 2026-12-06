@@ -185,6 +185,16 @@ static void trace_type(const char *what, const DMO_MEDIA_TYPE *mt)
 	if (!vfw_trace_enabled || !mt->pbFormat)
 		return;
 	const VIDEOINFOHEADER *v = (const VIDEOINFOHEADER *)mt->pbFormat;
+	if (!memcmp(&mt->formattype, &FORMAT_WaveFormatEx, sizeof(GUID)) &&
+	    mt->cbFormat >= sizeof(WAVEFORMATEX) - 2) {
+		const WAVEFORMATEX *w = (const WAVEFORMATEX *)mt->pbFormat;
+		TRACE("dmo: %s: WAVEFORMATEX (%lu bytes), tag 0x%04x, %u "
+		      "channels, %lu Hz, %u bits, %lu bytes/s, block %u", what,
+		      (unsigned long)mt->cbFormat, w->wFormatTag, w->nChannels,
+		      (unsigned long)w->nSamplesPerSec, w->wBitsPerSample,
+		      (unsigned long)w->nAvgBytesPerSec, w->nBlockAlign);
+		return;
+	}
 	if (memcmp(&mt->formattype, &FORMAT_VideoInfo, sizeof(GUID)) ||
 	    mt->cbFormat < sizeof(*v)) {
 		TRACE("dmo: %s: %lu bytes of format", what,
@@ -244,6 +254,17 @@ static HRESULT complete_output(struct dmo_host *h, const DMO_MEDIA_TYPE *out,
 			return DMO_E_TYPE_NOT_ACCEPTED;
 		if (FAILED(hr))
 			return hr;
+		/*
+		 * The WMA encoder DMOs (wmadmoe.dll, wmspdmoe.dll) leave the
+		 * major and format types of what they offer empty: the major
+		 * type is the one asked, the format a WAVEFORMATEX.
+		 */
+		if (!memcmp(&full->majortype, &none, sizeof(GUID)))
+			full->majortype = out->majortype;
+		if (!memcmp(&full->formattype, &none, sizeof(GUID)) &&
+		    !memcmp(&full->majortype, &MEDIATYPE_Audio, sizeof(GUID)) &&
+		    full->cbFormat >= sizeof(WAVEFORMATEX))
+			full->formattype = FORMAT_WaveFormatEx;
 		if (!memcmp(&full->majortype, &out->majortype, sizeof(GUID)) &&
 		    (!memcmp(&out->subtype, &none, sizeof(GUID)) ||
 		     !memcmp(&full->subtype, &out->subtype, sizeof(GUID))) &&
@@ -258,6 +279,28 @@ static HRESULT complete_output(struct dmo_host *h, const DMO_MEDIA_TYPE *out,
 		}
 		dshow_free_media_type(full);
 	}
+}
+
+/* The input type, then an output type for it. */
+static HRESULT set_types(struct dmo_host *h, const DMO_MEDIA_TYPE *output)
+{
+	IMediaObject *mo = h->mo;
+	HRESULT hr;
+
+	trace_type("input offered", &h->input);
+	if (SUCCEEDED(hr = MO(mo, SetInputType, 0, &h->input,
+			      DMO_SET_TYPEF_TEST_ONLY)) &&
+	    SUCCEEDED(hr = MO(mo, SetInputType, 0, &h->input, 0)) &&
+	    SUCCEEDED(hr = complete_output(h, output, &h->scratch))) {
+		trace_type("input", &h->input);
+		trace_type("output offered", &h->scratch);
+		if (SUCCEEDED(hr = private_data(h, &h->scratch)) &&
+		    SUCCEEDED(hr = MO(mo, SetOutputType, 0, &h->output,
+				      DMO_SET_TYPEF_TEST_ONLY)))
+			hr = MO(mo, SetOutputType, 0, &h->output, 0);
+	}
+	dshow_free_media_type(&h->scratch);
+	return hr;
 }
 
 HRESULT dmo_host_create(IMediaObject *mo, const DMO_MEDIA_TYPE *input,
@@ -285,20 +328,11 @@ HRESULT dmo_host_create(IMediaObject *mo, const DMO_MEDIA_TYPE *input,
 		hr = DMO_E_INVALIDSTREAMINDEX;
 		goto fail;
 	}
-	if (FAILED(hr = dshow_copy_media_type(&h->input, input)) ||
-	    FAILED(hr = MO(mo, SetInputType, 0, &h->input,
-			   DMO_SET_TYPEF_TEST_ONLY)) ||
-	    FAILED(hr = MO(mo, SetInputType, 0, &h->input, 0)) ||
-	    FAILED(hr = complete_output(h, output, &h->scratch)) ||
-	    (trace_type("input", &h->input), 0) ||
-	    (trace_type("output offered", &h->scratch), 0) ||
-	    FAILED(hr = private_data(h, &h->scratch)) ||
-	    FAILED(hr = MO(mo, SetOutputType, 0, &h->output,
-			   DMO_SET_TYPEF_TEST_ONLY)) ||
-	    FAILED(hr = MO(mo, SetOutputType, 0, &h->output, 0)) ||
+	if (FAILED(hr = dshow_copy_media_type(&h->input, input)))
+		goto fail;
+	if (FAILED(hr = set_types(h, output)) ||
 	    FAILED(hr = MO(mo, GetOutputSizeInfo, 0, &h->size, &h->align)))
 		goto fail;
-	dshow_free_media_type(&h->scratch);
 	/* Changes are against what the DMO says it has, not what was set. */
 	if (FAILED(MO(mo, GetOutputCurrentType, 0, &h->current)) &&
 	    FAILED(hr = dshow_copy_media_type(&h->current, &h->output)))
