@@ -126,7 +126,7 @@ struct sweep {
 	struct sample *samples;	/* --samples, then the sweep's own */
 	size_t nsamples, samples_cap;
 	size_t npooled;
-	struct copied_dir *dirs;	/* the codec directories, copied */
+	struct copied_dir **dirs;	/* the codec directories, copied */
 	size_t ndirs;
 };
 
@@ -2015,26 +2015,34 @@ static struct copied_dir *dir_of(struct sweep *s, const char *target)
 	if (!real)
 		return NULL;
 	for (size_t i = 0; i < s->ndirs; i++)
-		if (!strcmp(s->dirs[i].src, real)) {
+		if (!strcmp(s->dirs[i]->src, real)) {
 			free(real);
-			return &s->dirs[i];
+			return s->dirs[i];
 		}
-	struct copied_dir *d = realloc(s->dirs, (s->ndirs + 1) * sizeof(*d));
+	/*
+	 * Each on its own: the targets keep pointers to theirs while the
+	 * list grows.
+	 */
+	struct copied_dir **all = realloc(s->dirs, (s->ndirs + 1) * sizeof(*all));
+	struct copied_dir *d = calloc(1, sizeof(*d));
 	char dst[PATH_MAX];
-	if (!d) {
+	if (all)
+		s->dirs = all;
+	if (!all || !d) {
+		free(d);
 		free(real);
 		return NULL;
 	}
-	s->dirs = d;
 	snprintf(dst, sizeof(dst), "%s/codecs%zu", s->work, s->ndirs);
 	if (copy_dir(real, dst)) {
+		free(d);
 		free(real);
 		return NULL;
 	}
-	d = &s->dirs[s->ndirs++];
 	d->src = real;
 	d->dst = strdup(dst);
-	return d;
+	s->dirs[s->ndirs++] = d;
+	return d->dst ? d : NULL;
 }
 
 /* Messages name the codec's copy: name where it really is instead. */
@@ -2124,10 +2132,11 @@ static void remove_work(const struct sweep *s)
 			unlink(s->samples[i].ref);
 		}
 	for (size_t i = 0; i < s->ndirs; i++) {
-		if (!s->keep)
-			remove_copy(s->dirs[i].dst);
-		free(s->dirs[i].src);
-		free(s->dirs[i].dst);
+		if (!s->keep && s->dirs[i]->dst)
+			remove_copy(s->dirs[i]->dst);
+		free(s->dirs[i]->src);
+		free(s->dirs[i]->dst);
+		free(s->dirs[i]);
 	}
 	free(s->dirs);
 	if (s->keep)
