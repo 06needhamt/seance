@@ -1226,9 +1226,15 @@ A larger zip (1,762 files, 498 codecs) was swept at `ae7b439`:
   load as decoders, and 31 encode only;
 - 125 fail or crash, 18 of them because of seance or its sweep.
 
-The results, and the plan for what seance should change (S1–S14: missing
-APIs, Armadillo-style unpackers, a truncated last section, stub system DLLs,
-decode-only VfW codecs in the sweep), are in
+The plan that came out of it (S1–S14: missing APIs, Armadillo-style
+unpackers, a truncated last section, stub system DLLs, decode-only VfW
+codecs in the sweep, `VFW_CPU`, the WMA encoder DMO) is implemented. Swept
+again afterwards, 47 files do better: 151 round-trip, 33 decoders check out
+against a sample, 182 more load as decoders, 32 encode, and crashes are
+down from 91 to 70 across all files. VP3's own decoder needs
+`VFW_CPU=nosse2` (its SSE2 path corrupts inter frames). Still open:
+`wmspdmoe.dll` (WMA Voice) fails in `ProcessOutput`, and Cygwin needs ~60
+more native APIs. Details are in
 [CODEC_ZIP_2026_12_REPORT.md](CODEC_ZIP_2026_12_REPORT.md).
 
 ## In-repository baseline

@@ -9,9 +9,10 @@ per-file list (codec, FourCC, seance result and FFmpeg 9.1 support for every
 codec, and purpose and dependants for every other DLL) is published as an
 artifact alongside this report and is not repeated here.
 
-**Status:** plan only. Nothing below is implemented in this commit. "Verified"
-means the change was tried in a scratch build and made the named DLLs get
-further. It does not mean the change is committed.
+**Status:** S1–S14 are implemented (each item below says how far it got),
+and the archive was swept again afterwards; see "After the fixes".
+"Verified" in the plan text meant tried in a scratch build before the
+fixes were committed.
 
 ## How it was tested
 
@@ -73,6 +74,52 @@ decode**, for example ADV1, AMV2, ASLC, FRWD/FRWT, LSVX, MVLZ, MWV1, NUB1,
 PSIV, PVW2, SIF1, SMSV, SP4X–SP6X, VSSV, WINX, WTVC, XFR1, ZDSV and several
 GeoVision and Hikvision formats.
 
+## After the fixes
+
+The whole archive was swept again after S1–S14, plus a loader check that
+came out of this sweep (below). The samples are the same, plus 8-bit ZMBV
+(69 in all). `docs/codec-zip-2026-12/sweep_after_fixes.tsv` is the result;
+`seance sweep … --compare sweep.tsv` lists every change.
+
+| Sweep status (all 1,762 files) | Before | After |
+|---|---|---|
+| round-trip | 149 | 151 |
+| encodes | 31 | 32 |
+| decodes (checked against a sample) | 26 | 33 |
+| decoder (no sample to check it) | 167 | 182 |
+| fails | 358 | 346 |
+| not-codec | 940 | 948 |
+| crash | 91 | 70 |
+
+47 files got better:
+- **Round trip:** `cinevfw.dll` (CFHD, 42.9 dB) and `SCCodec.dll` (42.8 dB).
+- **Decodes a sample:** `zmbv.dll` (43.5 dB), `NUVYUV.DLL` (lossless),
+  `cinevfw3.dll` and `cinevf2w.dll` (36.1 dB), and `LMVYUVxf`/`LMVYUVxfx`
+  (43.9 dB) and `LRXYV12` (29.3 dB), which now get the decode-only treatment
+  too. `wmv9dmod.dll` went from 75.6 to 80.4 dB.
+- **Decoder:** `G2M.dll` (and see S5 for its samples), `NUVISION.AX`,
+  `fjht264`, `gjpg`, `idvcodec`, `mncmpeg4`, `mnmpeg4`, `raylightCodec`,
+  `siaviref`, `tr2032`, `tsc2_codec32`, `tsccvid`, `ubvmp4d`, `vmnc`,
+  `vp5vfw` and the three Morgan codecs.
+- **Encodes:** `wmadmoe.dll` (WMA 9).
+- **No longer crash:** `bass`, `basswma`, `ltann12n`, `mfc90` and `mfc90u`
+  (not codecs); the eleven proxy/stub DLLs (now "fails: no filters or
+  DMOs", as for other non-codecs); `mfcm90`/`mfcm90u` (they need
+  `msvcm90.dll`).
+
+`--compare` calls three files "worse": `binkw32.dll`, `Rvc32.dll` and
+`wpd_ci.dll` went from "fails" to "not-codec" because they now load and are
+seen not to be drivers. That is the right answer.
+
+S4 had a side effect. `Rvc32.dll` loads now, but the archive's copy ends
+0x209 bytes into its 0xD42-byte `.reloc`. `OLCMOVIE.DLL`, `OLCAUDIO.DLL`,
+`OLCMCC.DLL` and `nprvc32.dll` take its preferred base first, so it was
+relocated with most of its relocations missing and crashed in its DllMain.
+The loader now refuses to relocate an image whose relocations the file cuts
+short ("the file ends inside its relocations … (is it truncated?)"), so
+those four fail with that message again rather than crash. Windows would
+have the same problem with this copy of the file.
+
 ## What seance needs (by priority)
 
 ### S1. Missing Win32/CRT functions that are actually called
@@ -92,6 +139,13 @@ GeoVision and Hikvision formats.
   Return FALSE for each OS feature.
 - Tests: extend `tests/unit/test_user32.c`, `test_crt*.c` and `test_gdi32.c`
   with the documented return values.
+
+**Done** (`7acb1d5`): `BringWindowToTop`, `_mbsnbcpy_s` and the other
+secure string functions (`strcpy_s` … `wcsncat_s`, `sprintf_s` and its
+relatives), `SetMetaFileBitsEx` with `GetMetaFileBitsEx`/`PlayMetaFile`/
+`DeleteMetaFile`, and `IsOS`. Morgan's codecs now reach their own licence
+lock (`ICERR_BADFORMAT`); `mfc90`/`mfc90u` load. `mfcm90`/`mfcm90u` need
+`msvcm90.dll`, the managed C++ runtime, which is out of scope.
 
 ### S2. Packers that resolve imports by name from their entry section (verified)
 
@@ -121,6 +175,9 @@ shows "Cannot find import" and fails DllMain.
 - Test: a fixture DLL whose entry point sits in a second, non-writable code
   section and binds a missing import through `GetProcAddress`.
 
+**Done** (`7acb1d5`), with the fixture `pe_unpacker2`. `cinevfw.dll`
+round-trips at 42.9 dB in the sweep.
+
 ### S3. winmm mixer API and `QueueUserAPC` (verified)
 
 `bass.dll` (and `basswma.dll`, which needs it) quits with "Unable to load
@@ -134,6 +191,8 @@ function" when `GetProcAddress(winmm, "mixerClose")` and then
 - Add `QueueUserAPC` (0, `ERROR_NOT_SUPPORTED`) to `k32_thread.c`. A real
   APC queue would need alertable waits.
 - *Verified:* bass loads (it is a library, not a codec).
+
+**Done** (`7acb1d5`).
 
 ### S4. PE loader: a last section cut short at end of file (verified)
 
@@ -152,6 +211,8 @@ rest.
 - *Verified:* both load. Test: `tests/unit/test_pe.c` with an image truncated
   inside its last section.
 
+**Done** (`7acb1d5`): `binkw32.dll` and `Rvc32.dll` load.
+
 ### S5. Stub system DLLs that codecs import
 
 `G2M.dll` (GoToMeeting, FourCCs G2M2–G2M4, which FFmpeg decodes) statically
@@ -168,6 +229,12 @@ import, so these stubs should be enough to load it.
   SVN and the Hikvision network SDK), `avicap32` (7 player components),
   `winhttp`, `mpr`, `lz32`, `imm32` and `uxtheme`. Add one when a codec needs
   it.
+
+**Done** (`b5a58c9`), with `PathStripPathW`, `CoGetCurrentProcess`,
+`IsTokenRestricted` and `FoldStringW`, which G2M then called. `G2M.dll`
+loads as a DMO and decodes G2M3 at 42.8 dB and G2M4 at 41.0 dB against
+FFmpeg's `g2m` (samples `101807.wmv` and `labor.wmv` from
+samples.ffmpeg.org, remuxed to AVI).
 
 ### S6. sweep: decode-only VfW codecs are reported as "fails"
 
@@ -189,12 +256,20 @@ never given a sample.
   15- and 32-bit streams come out black with `ICERR_OK`, and BGR24 is its only
   output; that is probably this v0.1 build's limit.
 
+**Done** (`a4ce258`): a codec that refuses every input or is locked at
+`ICM_COMPRESS_BEGIN` but decodes its own FOURCC is a decoder, and gets the
+samples. ZMBV is in `gen_samples.sh`. `zmbv.dll` decodes the 8-bit sample
+at 43.5 dB, `NUVYUV.DLL` exactly and `cinevfw3.dll` at 36.1 dB; `gjpg`,
+`tr2032`, `tsccvid` and `vmnc` are decoders now.
+
 ### S7. probe: a codec that answers `ICM_GETINFO` with nothing
 
 `SCCodec.dll` (Luminositi) returns 0 from `ICM_GETINFO`, yet compresses
 BGR32 and RGB555 to I420 in `probe`. `cmd_probe.c` exits 1 whenever GETINFO
 got nothing, so the sweep calls it a failure. Exit 0 with a warning when a
 compress or decompress query succeeded, and let the sweep go on to encode.
+
+**Done** (`a4ce258`): `SCCodec.dll` round-trips at 42.8 dB.
 
 ### S8. VP3 (`vp31vfw.dll`, `vp31vfw.exe.dll`): its own decoder corrupts inter frames (investigate)
 
@@ -216,6 +291,17 @@ compress or decompress query succeeded, and let the sweep go on to encode.
   3. The codec itself.
 - Use the H10 overrun guard to size the YV12 overrun.
 
+**Done** (`70184c7`). `VFW_CPU=nosse2` (also `nommx`, `nosse`, …, `no3dnow`)
+hides extensions from `IsProcessorFeaturePresent` **and** from the `CPUID`
+instruction, through the kernel's CPUID faulting. VP3 asks `CPUID`
+directly. With SSE2 hidden its own decoder gives every frame at 31.4–31.7
+dB against FFmpeg's decode, where inter frames were 15–17 dB, so the
+corruption is in the codec's SSE2 path (`nosse3` doesn't help). The YV12
+abort is the codec's own: it writes only luma and one chroma row, the same
+every frame, and corrupts a heap block of its own, which glibc notices at
+`DRV_CLOSE`. `decode`'s orientation check now decodes into guarded buffers
+like the main loop.
+
 ### S9. WMA encoder DMOs refuse every PCM type (investigate)
 
 `wmadmoe.dll` (WMA 9) and `wmspdmoe.dll` (WMA 9 Speech) answer
@@ -230,6 +316,18 @@ first.
 - Add `encode --property` so a DMO encoder's properties can be set before
   its types.
 
+**Done for WMA 9** (`8c5ca97`). The diagnosis above was wrong: `wmadmoe.dll`
+accepts the PCM input; what failed was matching its output types, which it
+offers with the major type and format type left as GUID_NULL. The DMO host
+now takes an empty major type as the one asked and an empty audio format
+type as `FORMAT_WaveFormatEx`, and `msvcrt!_clearfp`/`_statusfp` were
+added. It encodes WMA2 (320 kb/s) that FFmpeg decodes at 51.5 dB SNR.
+Setting the output type first made no difference, so it isn't done.
+`wmspdmoe.dll` (WMA Voice) now connects at 16 kHz mono, but `ProcessOutput`
+fails with E_FAIL and no calls out, probably for properties it expects; an
+`encode --property` option would be guesswork without knowing which, so it
+is not added.
+
 ### S10. A fault inside seance during `DLL_PROCESS_DETACH` after a failed attach
 
 `_adC59C.dll` (an InstallShield helper) fails DllMain. seance then faults in
@@ -237,6 +335,11 @@ its own code (reading `0x7ecf0088`) while sending it `DLL_PROCESS_DETACH`,
 catches the fault and carries on. Reproduce under gdb, find the built-in that
 dereferences freed module memory, and add a fixture DLL that fails attach and
 touches a built-in in detach.
+
+**Done** (`ce95ccf`), not seance's bug. `_adC59C.dll` fails its own
+attach, frees its heap, then calls `DeleteCriticalSection` on that heap
+during DETACH. The crash report now says when the faulting address is in
+seance's own code ("a built-in function, or what a DLL called it with").
 
 ### S11. Cygwin (`ntdll!NtCreateEvent`) — low priority
 
@@ -247,11 +350,20 @@ cheap. Cygwin's next needs (shared sections, `NtQueryInformationProcess`,
 fork machinery) probably are not, so stop at the next blocker unless a codec
 needs Cygwin.
 
+**Done** (`ce95ccf`): `NtCreateEvent`, `NtOpenEvent`, `NtSetEvent`,
+`NtResetEvent`, `NtClearEvent`, `NtPulseEvent` and the `Zw` aliases.
+`cygwin1.dll` next needs `NtAdjustPrivilegesToken` and about 60 more native
+APIs; stopped there.
+
 ### S12. `rpcrt4!NdrDllRegisterProxy` — low priority
 
 Ten COM proxy/stub DLLs (`*ps.dll`, `laprxy.dll`, `wmdmps.dll`, …) crash in
 `DllRegisterServer`. Implement it by walking the `ProxyFileInfo` list and
 writing `Interface\{iid}\ProxyStubClsid32` into the fake registry.
+
+**Done** (`ce95ccf`). The `*ps` DLLs and `portabledeviceapi` register;
+the sweep then reports them as having no filters or DMOs, as it does for
+other non-codecs.
 
 ### S13. Optional: pace encoders that rate-control in real time
 
@@ -259,6 +371,10 @@ Intel `h261_32.ax` and `h263_32.ax` refuse a delta frame that arrives sooner
 than the frame interval (November notes). Add `encode --realtime` to sleep to
 the stream's frame interval between `ICM_COMPRESS` calls, or a virtual
 `timeGetTime` that advances one frame interval per call.
+
+**Done** (`a23bd41`): `encode --realtime`. `h261_32` now reaches 6 frames
+at any rate, and 13–14 with `--bitrate`. `h263_32` still fails at frame 1
+and works only with `--keyint 1`.
 
 ### S14. sweep hardening: codecs write into their own directory
 
@@ -270,6 +386,10 @@ While the sweep ran:
 Windows would allow the same, so this is not a bug. A sweep should still work
 on a copy: copy each DLL into a per-run temporary directory, or `--keep` it,
 and say which files a codec created or removed.
+
+**Done** (`a4ce258`): the sweep runs each codec from a copy of its directory
+(`--in-place` to opt out) and notes what it wrote, changed or deleted
+there. `capavi32` is noted as writing `capdisk.ini`.
 
 ## Not seance's to fix
 
