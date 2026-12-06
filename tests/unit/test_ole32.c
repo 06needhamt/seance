@@ -96,6 +96,13 @@ static void test_memory(void)
 	CoTaskMemFree(p);
 	CoTaskMemFree(NULL);
 
+	{
+		FN(DWORD, CoGetCurrentProcess, void);
+		DWORD id = CoGetCurrentProcess();
+		CHECK(id != 0);
+		CHECK_EQ(CoGetCurrentProcess(), id);
+	}
+
 	IMalloc *m = NULL;
 	CHECK_EQ(CoGetMalloc(0, &m), E_INVALIDARG);
 	CHECK(m == NULL);

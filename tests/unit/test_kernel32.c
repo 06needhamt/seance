@@ -446,6 +446,23 @@ static void test_threads(void)
 
 /* Strings. */
 
+/* FoldString: what G2M.dll's runtime asks for, digits and full width. */
+static void test_fold_string(void)
+{
+	FN(int, FoldStringW, DWORD, LPCWSTR, int, LPWSTR, int);
+	const WCHAR in[] = { 'a', 0x0663, 0xff21, 0xff15, 0 };
+	WCHAR out[8];
+
+	CHECK_EQ(FoldStringW(0x80, in, -1, NULL, 0), 5);
+	CHECK_EQ(FoldStringW(0x80 | 0x10, in, -1, out, 8), 5);
+	CHECK(out[0] == 'a' && out[1] == '3' && out[2] == 'A' && out[3] == '5' &&
+	      out[4] == 0);
+	CHECK_EQ(FoldStringW(0x80, in, 4, out, 8), 4);
+	CHECK(out[1] == '3' && out[2] == 0xff21);	/* MAP_FOLDCZONE not asked */
+	CHECK_EQ(FoldStringW(0x80, in, -1, out, 2), 0);
+	CHECK_EQ(FoldStringW(0x80, in, 0, out, 8), 0);
+}
+
 static void test_strings(void)
 {
 	FN(int, MultiByteToWideChar, UINT, DWORD, LPCSTR, int, LPWSTR, int);
@@ -1495,6 +1512,7 @@ int main(void)
 	test_waitables();
 	test_threads();
 	test_strings();
+	test_fold_string();
 	test_time();
 	test_system();
 	test_files();

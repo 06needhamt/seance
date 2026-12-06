@@ -339,6 +339,49 @@ static int map_w(DWORD flags, const WCHAR *src, int n, WCHAR *out)
 
 #define LCMAP_SORTKEY 0x400
 
+/*
+ * FoldString: digits to ASCII (MAP_FOLDDIGITS) and full-width ASCII to
+ * ASCII (MAP_FOLDCZONE); the composition flags leave text as it is, which
+ * is right for anything precomposed. n == -1 counts the NUL.
+ */
+#define MAP_FOLDCZONE	0x10
+#define MAP_FOLDDIGITS	0x80
+
+static WCHAR fold_char(WCHAR c, DWORD flags)
+{
+	if ((flags & MAP_FOLDCZONE) && c >= 0xff01 && c <= 0xff5e)
+		return (WCHAR)(c - 0xff01 + '!');
+	if (flags & MAP_FOLDDIGITS) {
+		static const WCHAR zeros[] = { 0x0660, 0x06f0, 0x0966, 0x09e6,
+			0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66,
+			0x0e50, 0x0ed0, 0x0f20, 0xff10 };
+		for (size_t i = 0; i < sizeof(zeros) / sizeof(zeros[0]); i++)
+			if (c >= zeros[i] && c < zeros[i] + 10)
+				return (WCHAR)(c - zeros[i] + '0');
+	}
+	return c;
+}
+
+WINFN(int) k32_FoldStringW(DWORD flags, LPCWSTR src, int n, LPWSTR dst, int dstlen)
+{
+	if (!src || !n || n < -1 || dstlen < 0 || (dstlen && !dst) ||
+	    (dst && src == dst)) {
+		win_set_error(ERROR_INVALID_PARAMETER);
+		return 0;
+	}
+	if (n == -1)
+		n = (int)wstrlen(src) + 1;
+	if (!dstlen)
+		return n;
+	if (dstlen < n) {
+		win_set_error(ERROR_INSUFFICIENT_BUFFER);
+		return 0;
+	}
+	for (int i = 0; i < n; i++)
+		dst[i] = fold_char(src[i], flags);
+	return n;
+}
+
 WINFN(int) k32_LCMapStringW(LCID lcid, DWORD flags, LPCWSTR src, int n,
 			    LPWSTR dst, int dstlen)
 {
@@ -742,6 +785,7 @@ const struct builtin_export k32_string_exports[] = {
 	E(LCMapStringA),
 	E(LCMapStringEx),
 	E(LCMapStringW),
+	E(FoldStringW),
 	E(MultiByteToWideChar),
 	E(SetThreadLocale),
 	E(WideCharToMultiByte),

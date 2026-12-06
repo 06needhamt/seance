@@ -92,6 +92,7 @@ WINFN(LPSTR) sl_PathRemoveBackslashA(LPSTR p)
 WINFN(BOOL) sl_PathRemoveFileSpecA(LPSTR p)
 { char *r=root_end_a(p), *q=p+strlen(p); while (q>p && !sep(q[-1])) q--; if (q<=p || (r && q<=r)) return FALSE; while (q>p && sep(q[-1]) && (!r || q>r)) q--; *q=0; return TRUE; }
 WINFN(void) sl_PathStripPathA(LPSTR p) { LPSTR f=sl_PathFindFileNameA(p); memmove(p,f,strlen(f)+1); }
+WINFN(void) sl_PathStripPathW(LPWSTR p) { LPWSTR f=sl_PathFindFileNameW(p); memmove(p,f,(wstrlen(f)+1)*sizeof(WCHAR)); }
 WINFN(BOOL) sl_PathIsRootA(LPCSTR p) { char *r=root_end_a(p); return r && !*r; }
 WINFN(LPSTR) sl_PathSkipRootA(LPCSTR p) { return root_end_a(p); }
 /* "C:\\", "\\\\server\\share" or "\\": FALSE, unchanged, with no root. */
@@ -687,7 +688,7 @@ const struct builtin_export shlwapi_exports[] = {
 	E(PathRemoveBackslashA), E(PathRemoveExtensionA), E(PathRemoveExtensionW),
 	E(PathRemoveFileSpecA), E(PathRemoveFileSpecW), E(PathRenameExtensionA),
 	E(PathRenameExtensionW),
-	E(PathSkipRootA), E(PathStripPathA), E(PathUnquoteSpacesA), E(StrCatBuffA),
+	E(PathSkipRootA), E(PathStripPathA), E(PathStripPathW), E(PathUnquoteSpacesA), E(StrCatBuffA),
 	E(StrCatBuffW), E(StrChrA), E(StrChrIA), E(StrChrIW), E(StrChrW), E(StrCmpNA),
 	E(StrCmpNIA), E(StrCmpNIW), E(StrCmpNW), E(StrCpyNA), E(StrCpyNW), E(StrStrA),
 	E(StrStrIA), E(StrStrIW), E(StrStrW), E(StrToIntA), E(StrToIntExA),

@@ -645,6 +645,12 @@ static BOOL token_info(struct token *t, TOKEN_INFORMATION_CLASS c,
 	}
 }
 
+/* The process's token is an ordinary one: it has no restricting SIDs. */
+WINFN(BOOL) adv_IsTokenRestricted(HANDLE h)
+{
+	return FALSE;
+}
+
 WINFN(BOOL) adv_GetTokenInformation(HANDLE h, TOKEN_INFORMATION_CLASS c,
 				    LPVOID buf, DWORD len, PDWORD ret)
 {
@@ -3715,6 +3721,7 @@ const struct builtin_export adv_security_exports[] = {
 	E(LookupPrivilegeValueW),
 	E(MakeSelfRelativeSD),
 	E(OpenProcessToken),
+	E(IsTokenRestricted),
 	E(OpenThreadToken),
 	E(PrivilegeCheck),
 	E(RevertToSelf),

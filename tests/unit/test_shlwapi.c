@@ -166,6 +166,15 @@ static void test_wide(void)
 	CHECK(PathFindExtensionW(p) == p + 14);
 	CHECK(!memcmp(PathFindExtensionW(p), avi, 5 * sizeof(WCHAR)));
 	CHECK(StrStrIW(p, film) == p + 10);
+	{
+		FN(void, PathStripPathW, LPWSTR);
+		WCHAR *q = utf8_to_utf16_dup("C:\\dir\\G2M.dll");
+		PathStripPathW(q);
+		char *b = utf16_to_utf8_dup(q);
+		CHECK_STR(b, "G2M.dll");
+		free(b);
+		free(q);
+	}
 	CHECK(PathRenameExtensionW(p, dll_ext));
 	char *a = utf16_to_utf8_dup(p);
 	CHECK_STR(a, "C:\\codecs\\film.dll");

@@ -91,6 +91,10 @@ static void test_tokens(void)
 	DWORD len = 0;
 
 	CHECK(OpenProcessToken((HANDLE)(LONG_PTR)-1, TOKEN_QUERY, &tok));
+	{
+		FN(BOOL, IsTokenRestricted, HANDLE);
+		CHECK(!IsTokenRestricted(tok));
+	}
 
 	/* The user, by size query first. */
 	CHECK(!GetTokenInformation(tok, TokenUser, NULL, 0, &len));
