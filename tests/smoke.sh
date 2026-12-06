@@ -429,6 +429,17 @@ if [ -n "$fixtures" ] && [ -f "$fixtures/testcodec.dll" ]; then
 		$emu "$harness" decode "$fixtures/testcodec.dll" "$work/n4.avi" \
 		-o "$work/n4.y4m" 2>&1 | grep -q "but does as 'TST0', found in it"
 	[ ! -e "$work/none.ini" ]
+	# --size tells the decoder the picture the stream really holds, where
+	# its header says otherwise (ADV601.dll codes 240 lines as 243).
+	VFW_ENV_TESTCODEC_TALL=1 $emu "$harness" encode \
+		"$fixtures/testcodec.dll" "$work/v.y4m" -o "$work/tall.avi" \
+		>/dev/null 2>&1
+	$emu "$harness" decode "$fixtures/testcodec.dll" "$work/tall.avi" \
+		--size 16x24 -o "$work/tall.y4m" 2>&1 |
+		grep -q "as 16x24, not 16x16 as its header says"
+	head -1 "$work/tall.y4m" | grep -q "^YUV4MPEG2 W16 H24 "
+	fails $emu "$harness" decode "$fixtures/testcodec.dll" "$work/tall.avi" \
+		--size 16 -o "$work/tall.y4m"
 	# What a DLL is under each FOURCC found in it.
 	VFW_INI=/dev/null VFW_ENV_TESTCODEC_NAMED_ONLY=4 $emu "$harness" probe \
 		"$fixtures/testcodec.dll" --fourccs >"$work/fourccs.txt"

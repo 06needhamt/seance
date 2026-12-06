@@ -96,6 +96,9 @@
  *   TESTCODEC_LOCKED      it fails ICM_COMPRESS_BEGIN with ICERR_INTERNAL,
  *                         as a licence-locked compressor does, and still
  *                         decompresses (tsccvid.dll)
+ *   TESTCODEC_TALL        it codes I420 as a picture 8 rows taller than
+ *                         it is labelled (the last row repeated), only
+ *                         key frames, as ADV601.dll codes 240 lines as 243
  *   TESTCODEC_WRITE_FILE  DRV_LOAD writes testcodec.ini beside the DLL
  *                         (capavi32.dll writes capdisk.ini); =2 into a
  *                         new directory, logs, beside it
@@ -137,6 +140,7 @@ struct instance {
 	/* Compression: the previous input frame. */
 	BYTE *cprev;
 	BYTE *cflip;		/* TESTCODEC_YUV_UPSIDE=2: input as read */
+	BYTE *ctall;		/* TESTCODEC_TALL: the taller picture */
 	DWORD cframe;
 	/* Decompression: the current picture, in the compressed layout. */
 	BYTE *dcur;
@@ -285,6 +289,18 @@ static DWORD frame_bytes(const BITMAPINFOHEADER *b)
 }
 
 /* The worst case of the RLE, plus the header. */
+static int tall;		/* TESTCODEC_TALL */
+
+/* The header of a picture 8 rows taller. */
+static BITMAPINFOHEADER taller(const BITMAPINFOHEADER *b)
+{
+	BITMAPINFOHEADER t = *b;
+
+	t.biHeight = b->biHeight < 0 ? b->biHeight - 8 : b->biHeight + 8;
+	t.biSizeImage = 0;
+	return t;
+}
+
 static DWORD max_size(const BITMAPINFOHEADER *b)
 {
 	DWORD n = frame_bytes(b);
@@ -443,7 +459,48 @@ static LRESULT compress_get_format(const BITMAPINFOHEADER *in,
 	out->biSize = sizeof(*out);
 	out->biCompression = TST0;
 	out->biSizeImage = latesize ? EARLY_SIZE : max_size(in);
+	if (tall) {
+		BITMAPINFOHEADER t = taller(in);
+		out->biSizeImage = max_size(&t);
+	}
 	out->biClrUsed = out->biClrImportant = 0;
+	return ICERR_OK;
+}
+
+/*
+ * TESTCODEC_TALL: the I420 frame as one 8 rows taller, each plane's last
+ * row repeated, coded as a key frame. ICERR_OK, or an error.
+ */
+static LRESULT compress_tall(struct instance *inst, ICCOMPRESS *c)
+{
+	const BITMAPINFOHEADER *in = c->lpbiInput;
+	BITMAPINFOHEADER t = taller(in);
+	LONG w = in->biWidth, h = abs_height(in);
+	const BYTE *src = c->lpInput;
+	BYTE *dst = c->lpOutput, *q;
+
+	if (!inst->ctall && !(inst->ctall = alloc(frame_bytes(&t))))
+		return ICERR_MEMORY;
+	q = inst->ctall;
+	for (int k = 0; k < 3; k++) {
+		LONG pw = k ? (w + 1) / 2 : w, ph = k ? (h + 1) / 2 : h;
+		LONG th = k ? (h + 8 + 1) / 2 : h + 8;
+		for (LONG y = 0; y < th; y++)
+			for (LONG x = 0; x < pw; x++)
+				q[y * pw + x] = src[(y < ph ? y : ph - 1) * pw + x];
+		src += pw * ph;
+		q += pw * th;
+	}
+	dst[0] = 'K';
+	dst[1] = 12;
+	dst[2] = dst[3] = 0;
+	c->lpbiOutput->biSizeImage = 4 + rle_encode(inst->ctall,
+						    frame_bytes(&t), dst + 4);
+	if (c->lpdwFlags)
+		*c->lpdwFlags = AVIIF_KEYFRAME;
+	if (c->lpckid)
+		*c->lpckid = mmioFOURCC('d', 'c', 0, 0);
+	inst->cframe++;
 	return ICERR_OK;
 }
 
@@ -485,6 +542,8 @@ static LRESULT compress(struct instance *inst, ICCOMPRESS *c)
 		return ICERR_BADPARAM;
 	if (compress_query(in, c->lpbiOutput) != ICERR_OK || !inst->cprev)
 		return ICERR_BADFORMAT;
+	if (tall && in->biBitCount == 12)
+		return compress_tall(inst, c);
 	last_quality = c->dwQuality;
 	key = (c->dwFlags & ICCOMPRESS_KEYFRAME) || inst->cframe == 0 ||
 	      (inst->st.keyrate && inst->cframe % inst->st.keyrate == 0);
@@ -786,6 +845,8 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 			(v[0] == '1' || v[0] == '2') ? v[0] - '0' : 0;
 		pad_out = GetEnvironmentVariableA("TESTCODEC_PAD_OUT", v,
 						  sizeof(v)) == 1 && v[0] == '1';
+		tall = GetEnvironmentVariableA("TESTCODEC_TALL", v,
+					       sizeof(v)) == 1 && v[0] == '1';
 		no_info = GetEnvironmentVariableA("TESTCODEC_NO_INFO", v,
 						  sizeof(v)) == 1 && v[0] == '1';
 		locked = GetEnvironmentVariableA("TESTCODEC_LOCKED", v,
@@ -1040,6 +1101,8 @@ LRESULT WINAPI DriverProc(DWORD_PTR id, HDRVR hdrvr, UINT msg, LPARAM l1,
 	case ICM_COMPRESS_END:
 		release(inst->cprev);
 		inst->cprev = NULL;
+		release(inst->ctall);
+		inst->ctall = NULL;
 		return end_crash ? (LRESULT)inst->magic / zero : ICERR_OK;
 
 	case ICM_DECOMPRESS_QUERY:
