@@ -2037,6 +2037,22 @@ static struct copied_dir *dir_of(struct sweep *s, const char *target)
 	return d;
 }
 
+/* Messages name the codec's copy: name where it really is instead. */
+static void unmap_paths(const struct copied_dir *d, char *text, size_t size)
+{
+	size_t nd = strlen(d->dst), ns = strlen(d->src);
+	char *p = text;
+
+	while ((p = strstr(p, d->dst))) {
+		size_t tail = strlen(p + nd);
+		if ((size_t)(p - text) + ns + tail + 1 > size)
+			break;
+		memmove(p + ns, p + nd, tail + 1);
+		memcpy(p, d->src, ns);
+		p += ns;
+	}
+}
+
 static void add_name(char *list, size_t size, const char *name)
 {
 	size_t n = strlen(list);
@@ -2273,8 +2289,11 @@ int cmd_sweep(int argc, char **argv)
 		if (where[i])
 			list_dir(where[i]->dst, &before);
 		sweep_one(&s, targets[i], &s.results[i]);
-		if (where[i])
+		if (where[i]) {
 			dir_check(where[i], &before, &s.results[i]);
+			unmap_paths(where[i], s.results[i].note,
+				    sizeof(s.results[i].note));
+		}
 		list_free(&before);
 		s.count++;
 		print_line(stdout, &s.results[i]);
@@ -2297,8 +2316,10 @@ int cmd_sweep(int argc, char **argv)
 			if (where[i])
 				list_dir(where[i]->dst, &before);
 			check_decoder(&s, i, targets[i], r);
-			if (where[i])
+			if (where[i]) {
 				dir_check(where[i], &before, r);
+				unmap_paths(where[i], r->note, sizeof(r->note));
+			}
 			list_free(&before);
 			print_line(stdout, r);
 			fflush(stdout);

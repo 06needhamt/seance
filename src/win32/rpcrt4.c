@@ -1,15 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * rpcrt4.dll: the UUID functions codecs call (CineForm's cinevf2w.dll
- * imports UuidCreate), with the strings they make and take. There is no
- * RPC here: nothing else is exported.
+ * imports UuidCreate), with the strings they make and take, and the
+ * registration of MIDL proxy/stub DLLs (NdrDllRegisterProxy, which their
+ * DllRegisterServer calls). There is no RPC here: proxies are registered,
+ * never used.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/random.h>
 
+#include "runtime/builtin.h"
 #include "win32/internal.h"
+#include "win32/winreg.h"
 
 #define RPC_S_OK                 0
 #define RPC_S_INVALID_STRING_UUID 1705
@@ -222,9 +226,152 @@ WINFN(LONG) rpc_UuidFromStringW(const WORD *str, GUID *uuid)
 	return rpc_UuidFromStringA((const BYTE *)a, uuid);
 }
 
+/* Proxy/stub registration. MIDL's tables, as rpcproxy.h lays them out. */
+struct stub_header {
+	const GUID *piid;
+	const void *server_info;
+	ULONG dispatch_count;
+	const void *dispatch_table;
+};
+
+struct stub_vtbl {			/* CInterfaceStubVtbl */
+	struct stub_header header;
+	/* IRpcStubBufferVtbl follows */
+};
+
+struct proxy_file_info {
+	const void *const *proxy_vtbls;
+	const struct stub_vtbl *const *stub_vtbls;
+	const char *const *names;
+	const GUID *const *delegated;
+	void *lookup;
+	unsigned short table_size, table_version;
+	const GUID *const *async;
+	LONG_PTR filler[3];
+};
+
+#define E_HANDLE       ((LONG)0x80070006)
+#define E_ACCESSDENIED ((LONG)0x80070005)
+
+extern const struct builtin_dll builtin_advapi32, builtin_kernel32;
+
+static void guid_text(const GUID *g, char out[39])
+{
+	snprintf(out, 39, "{%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}",
+		 (unsigned)g->Data1, g->Data2, g->Data3, g->Data4[0], g->Data4[1],
+		 g->Data4[2], g->Data4[3], g->Data4[4], g->Data4[5], g->Data4[6],
+		 g->Data4[7]);
+}
+
+/* key\\sub's default value (or name's) set to text, creating the key. */
+static LONG set_string(const char *sub, const char *name, const char *text)
+{
+	LONG (WINAPI *create)(HKEY, LPCSTR, DWORD, LPSTR, DWORD, DWORD, void *,
+			      HKEY *, DWORD *) =
+		builtin_export(&builtin_advapi32, "RegCreateKeyExA");
+	LONG (WINAPI *set)(HKEY, LPCSTR, DWORD, DWORD, const BYTE *, DWORD) =
+		builtin_export(&builtin_advapi32, "RegSetValueExA");
+	LONG (WINAPI *close)(HKEY) = builtin_export(&builtin_advapi32, "RegCloseKey");
+	HKEY k;
+	LONG r = create(HKEY_CLASSES_ROOT, sub, 0, NULL, 0, 0xf003f, NULL, &k, NULL);
+
+	if (r)
+		return r;
+	r = set(k, name, 0, REG_SZ, (const BYTE *)text, (DWORD)strlen(text) + 1);
+	close(k);
+	return r;
+}
+
+static LONG delete_tree(const char *sub)
+{
+	LONG (WINAPI *del)(HKEY, LPCSTR) =
+		builtin_export(&builtin_advapi32, "RegDeleteTreeA");
+	return del ? del(HKEY_CLASSES_ROOT, sub) : 2;
+}
+
+/* With no CLSID given, the factory's is the first interface's IID. */
+static const GUID *factory_clsid(const struct proxy_file_info *const *files,
+				 const GUID *clsid)
+{
+	if (clsid)
+		return clsid;
+	if (files && files[0] && files[0]->table_size && files[0]->stub_vtbls[0])
+		return files[0]->stub_vtbls[0]->header.piid;
+	return NULL;
+}
+
+/*
+ * Each interface's Interface\\{iid} key, naming the proxy/stub factory, and
+ * the factory's CLSID\\{clsid}\\InProcServer32 naming the DLL.
+ */
+WINFN(LONG) rpc_NdrDllRegisterProxy(HMODULE dll,
+				    const struct proxy_file_info *const *files,
+				    const GUID *clsid)
+{
+	DWORD (WINAPI *module_name)(HMODULE, LPSTR, DWORD) =
+		builtin_export(&builtin_kernel32, "GetModuleFileNameA");
+	char cls[39], iid[39], key[128], path[MAX_PATH], n[16];
+	const GUID *c = factory_clsid(files, clsid);
+
+	if (!c)
+		return E_HANDLE;
+	guid_text(c, cls);
+	for (; *files; files++)
+		for (unsigned i = 0; i < (*files)->table_size; i++) {
+			const struct stub_vtbl *v = (*files)->stub_vtbls[i];
+			if (!v || !v->header.piid)
+				continue;
+			guid_text(v->header.piid, iid);
+			snprintf(key, sizeof(key), "Interface\\%s", iid);
+			if (set_string(key, NULL, (*files)->names[i] ?
+				       (*files)->names[i] : ""))
+				return E_ACCESSDENIED;
+			snprintf(key, sizeof(key), "Interface\\%s\\ProxyStubClsid32", iid);
+			set_string(key, NULL, cls);
+			snprintf(key, sizeof(key), "Interface\\%s\\NumMethods", iid);
+			snprintf(n, sizeof(n), "%lu",
+				 (unsigned long)v->header.dispatch_count);
+			set_string(key, NULL, n);
+		}
+	snprintf(key, sizeof(key), "CLSID\\%s", cls);
+	set_string(key, NULL, "PSFactoryBuffer");
+	if (!module_name(dll, path, sizeof(path)))
+		return E_FAIL;
+	snprintf(key, sizeof(key), "CLSID\\%s\\InProcServer32", cls);
+	set_string(key, NULL, path);
+	set_string(key, "ThreadingModel", "Both");
+	return S_OK;
+}
+
+WINFN(LONG) rpc_NdrDllUnregisterProxy(HMODULE dll,
+				      const struct proxy_file_info *const *files,
+				      const GUID *clsid)
+{
+	char cls[39], iid[39], key[128];
+	const GUID *c = factory_clsid(files, clsid);
+
+	if (!c)
+		return E_HANDLE;
+	for (const struct proxy_file_info *const *f = files; *f; f++)
+		for (unsigned i = 0; i < (*f)->table_size; i++) {
+			const struct stub_vtbl *v = (*f)->stub_vtbls[i];
+			if (!v || !v->header.piid)
+				continue;
+			guid_text(v->header.piid, iid);
+			snprintf(key, sizeof(key), "Interface\\%s", iid);
+			delete_tree(key);
+		}
+	guid_text(c, cls);
+	snprintf(key, sizeof(key), "CLSID\\%s", cls);
+	delete_tree(key);
+	return S_OK;
+}
+
 #define E(name) { #name, 0, (void *)rpc_##name }
 
 static const struct builtin_export exports[] = {
+	E(NdrDllRegisterProxy),
+	E(NdrDllUnregisterProxy),
 	E(RpcStringFreeA),
 	E(RpcStringFreeW),
 	E(UuidCompare),

@@ -173,6 +173,9 @@ static void report_callers(const void *pc, const void *sp)
 	}
 }
 
+/* seance's own code: the built-in DLLs, the loader and the host APIs. */
+extern const char __executable_start[], etext[];
+
 static void report_fault(int sig, const void *pc, const void *fault_addr,
 			 const void *sp)
 {
@@ -181,6 +184,15 @@ static void report_fault(int sig, const void *pc, const void *fault_addr,
 	char buffer[160];
 
 	describe(pc, where, sizeof(where));
+	/*
+	 * A fault in seance's own code, with a DLL's code below it on the
+	 * stack, is most often a built-in function given a bad pointer
+	 * (_adC59C.dll's DeleteCriticalSection on memory it had freed): say
+	 * so, so the report points at the caller listed next.
+	 */
+	if ((const char *)pc >= __executable_start && (const char *)pc < etext)
+		snprintf(where, sizeof(where), "%p, in seance's own code (a "
+			 "built-in function, or what a DLL called it with)", pc);
 	if ((sig == SIGSEGV || sig == SIGBUS) &&
 	    guard_describe(fault_addr, buffer, sizeof(buffer)))
 		snprintf(line, sizeof(line), "seance: crash: %s at %s, "

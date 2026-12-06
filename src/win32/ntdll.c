@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * ntdll.dll: the few Rtl functions DLLs import directly, and the C
- * library functions it has its own copies of.
+ * ntdll.dll: the few Rtl functions DLLs import directly, the C library
+ * functions it has its own copies of, and the native event calls (Cygwin's
+ * DllMain makes its events with NtCreateEvent), on kernel32's events.
  */
 #include <stdarg.h>
 #include <string.h>
@@ -153,6 +154,122 @@ NT(NTSTATUS) nt_NtQueryInformationProcess(HANDLE process, ULONG cls,
 	}
 }
 
+/* Events, by kernel32's: a name is its last component ("\\BaseNamedObjects\\x"). */
+#define STATUS_INVALID_HANDLE        ((NTSTATUS)0xC0000008)
+#define STATUS_INVALID_PARAMETER     ((NTSTATUS)0xC000000D)
+#define STATUS_NO_MEMORY             ((NTSTATUS)0xC0000017)
+#define STATUS_OBJECT_NAME_NOT_FOUND ((NTSTATUS)0xC0000034)
+#define STATUS_OBJECT_NAME_EXISTS    ((NTSTATUS)0x40000000)
+#define STATUS_OBJECT_TYPE_MISMATCH  ((NTSTATUS)0xC0000024)
+
+typedef struct {
+	USHORT Length, MaximumLength;	/* in bytes */
+	WCHAR *Buffer;
+} NT_UNICODE_STRING;
+
+typedef struct {
+	ULONG Length;
+	HANDLE RootDirectory;
+	NT_UNICODE_STRING *ObjectName;
+	ULONG Attributes;
+	void *SecurityDescriptor, *SecurityQualityOfService;
+} NT_OBJECT_ATTRIBUTES;
+
+extern const struct builtin_dll builtin_kernel32;
+
+static void *k32(const char *name)
+{
+	return builtin_export(&builtin_kernel32, name);
+}
+
+/* The object's name, NUL-terminated, in buf; NULL if it has none. */
+static const WCHAR *object_name(const NT_OBJECT_ATTRIBUTES *oa, WCHAR *buf,
+				size_t n)
+{
+	if (!oa || !oa->ObjectName || !oa->ObjectName->Buffer ||
+	    !oa->ObjectName->Length)
+		return NULL;
+	const WCHAR *w = oa->ObjectName->Buffer;
+	size_t len = oa->ObjectName->Length / sizeof(WCHAR), start = 0;
+	for (size_t i = 0; i < len; i++)
+		if (w[i] == '\\')
+			start = i + 1;
+	len -= start;
+	if (len >= n)
+		len = n - 1;
+	memcpy(buf, w + start, len * sizeof(WCHAR));
+	buf[len] = 0;
+	return buf;
+}
+
+/* type: NotificationEvent (0, manual reset) or SynchronizationEvent (1). */
+NT(NTSTATUS) nt_NtCreateEvent(HANDLE *out, DWORD access,
+			      const NT_OBJECT_ATTRIBUTES *oa, int type,
+			      BOOLEAN initial)
+{
+	HANDLE (WINAPI *create)(void *, BOOL, BOOL, const WCHAR *) =
+		k32("CreateEventW");
+	WCHAR buf[260];
+
+	if (!out || type < 0 || type > 1)
+		return STATUS_INVALID_PARAMETER;
+	const WCHAR *name = object_name(oa, buf, sizeof(buf) / sizeof(buf[0]));
+	*out = create(NULL, type == 0, initial, name);
+	if (!*out)
+		return STATUS_NO_MEMORY;
+	return name && nt_RtlGetLastWin32Error() == 183 /* ERROR_ALREADY_EXISTS */ ?
+	       STATUS_OBJECT_NAME_EXISTS : STATUS_SUCCESS;
+}
+
+NT(NTSTATUS) nt_NtOpenEvent(HANDLE *out, DWORD access,
+			    const NT_OBJECT_ATTRIBUTES *oa)
+{
+	HANDLE (WINAPI *open)(DWORD, BOOL, const WCHAR *) = k32("OpenEventW");
+	WCHAR buf[260];
+	const WCHAR *name = object_name(oa, buf, sizeof(buf) / sizeof(buf[0]));
+
+	if (!out)
+		return STATUS_INVALID_PARAMETER;
+	if (!name)
+		return STATUS_OBJECT_NAME_NOT_FOUND;
+	*out = open(access, FALSE, name);
+	if (*out)
+		return STATUS_SUCCESS;
+	/* ERROR_INVALID_HANDLE: the name is another kind of object's. */
+	return nt_RtlGetLastWin32Error() == 6 ? STATUS_OBJECT_TYPE_MISMATCH :
+	       STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/* The previous state isn't kept by kernel32's events: reported as 0. */
+static NTSTATUS event_call(const char *fn, HANDLE h, LONG *prev)
+{
+	BOOL (WINAPI *call)(HANDLE) = k32(fn);
+
+	if (prev)
+		*prev = 0;
+	return call(h) ? STATUS_SUCCESS : STATUS_INVALID_HANDLE;
+}
+
+NT(NTSTATUS) nt_NtSetEvent(HANDLE h, LONG *prev)
+{
+	return event_call("SetEvent", h, prev);
+}
+
+NT(NTSTATUS) nt_NtResetEvent(HANDLE h, LONG *prev)
+{
+	return event_call("ResetEvent", h, prev);
+}
+
+NT(NTSTATUS) nt_NtClearEvent(HANDLE h)
+{
+	return event_call("ResetEvent", h, NULL);
+}
+
+NT(NTSTATUS) nt_NtPulseEvent(HANDLE h, LONG *prev)
+{
+	return event_call("PulseEvent", h, prev);
+}
+
 /* msvcrt's, as ntdll's are (crt_printf.c). */
 static int STUB_CDECL nt__vsnprintf(char *buf, SIZE_T n, const char *fmt,
 				    win_va_list ap)
@@ -190,7 +307,19 @@ static int STUB_CDECL nt__snwprintf(WCHAR *buf, SIZE_T n, const WCHAR *fmt,
 #define E2(name) { #name, 0, (void *)seh_##name }
 
 static const struct builtin_export exports[] = {
+	E(NtClearEvent),
+	E(NtCreateEvent),
 	E(NtCurrentTeb),
+	E(NtOpenEvent),
+	E(NtPulseEvent),
+	E(NtResetEvent),
+	E(NtSetEvent),
+	{ "ZwClearEvent", 0, (void *)nt_NtClearEvent },
+	{ "ZwCreateEvent", 0, (void *)nt_NtCreateEvent },
+	{ "ZwOpenEvent", 0, (void *)nt_NtOpenEvent },
+	{ "ZwPulseEvent", 0, (void *)nt_NtPulseEvent },
+	{ "ZwResetEvent", 0, (void *)nt_NtResetEvent },
+	{ "ZwSetEvent", 0, (void *)nt_NtSetEvent },
 	E(NtQueryInformationProcess),
 	E(NtQuerySystemInformation),
 	{ "ZwQueryInformationProcess", 0, (void *)nt_NtQueryInformationProcess },
