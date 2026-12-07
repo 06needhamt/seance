@@ -1012,6 +1012,17 @@ WINFN(BOOL) k32_VirtualFreeEx(HANDLE process, LPVOID addr, SIZE_T size,
 	return k32_VirtualFree(addr, size, type);
 }
 
+/* The only process there is, so GetCurrentProcess's pseudo-handle. */
+WINFN(SIZE_T) k32_VirtualQueryEx(HANDLE process, LPCVOID addr,
+				 PMEMORY_BASIC_INFORMATION mbi, SIZE_T len)
+{
+	if (process != CURRENT_PROCESS) {
+		win_set_error(ERROR_INVALID_HANDLE);
+		return 0;
+	}
+	return k32_VirtualQuery(addr, mbi, len);
+}
+
 WINFN(BOOL) k32_VirtualLock(LPVOID addr, SIZE_T size) { return TRUE; }
 WINFN(BOOL) k32_VirtualUnlock(LPVOID addr, SIZE_T size) { return TRUE; }
 
@@ -1356,6 +1367,7 @@ const struct builtin_export k32_memory_exports[] = {
 	E(VirtualLock),
 	E(VirtualProtect),
 	E(VirtualQuery),
+	E(VirtualQueryEx),
 	E(VirtualUnlock),
 	E(WriteProcessMemory),
 	BUILTIN_END
