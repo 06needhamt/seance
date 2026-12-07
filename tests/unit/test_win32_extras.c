@@ -1911,6 +1911,8 @@ static void test_process_memory(void)
 	FN(k, LPVOID, VirtualAlloc, LPVOID, SIZE_T, DWORD, DWORD);
 	FN(k, BOOL, VirtualFree, LPVOID, SIZE_T, DWORD);
 	FN(k, SIZE_T, VirtualQuery, LPCVOID, PMEMORY_BASIC_INFORMATION, SIZE_T);
+	FN(k, SIZE_T, VirtualQueryEx, HANDLE, LPCVOID, PMEMORY_BASIC_INFORMATION,
+	   SIZE_T);
 	FN(k, DWORD, GetLastError, void);
 	HANDLE self = (HANDLE)(LONG_PTR)-1;
 	char src[] = "seance", dst[8] = "";
@@ -1940,6 +1942,14 @@ static void test_process_memory(void)
 	CHECK(VirtualQuery(p, &mbi, sizeof(mbi)) && mbi.Protect == PAGE_READWRITE);
 	CHECK(VirtualQuery(p + 0x1000, &mbi, sizeof(mbi)) &&
 	      mbi.Protect == PAGE_READONLY);
+	/* VirtualQueryEx on this process answers as VirtualQuery does. */
+	MEMORY_BASIC_INFORMATION ex;
+	CHECK_EQ(VirtualQueryEx(self, p + 0x1000, &ex, sizeof(ex)), sizeof(ex));
+	CHECK(!memcmp(&ex, &mbi, sizeof(ex)));
+	CHECK_EQ(VirtualQueryEx(self, p, &ex, sizeof(ex) - 1), 0);
+	CHECK_EQ(GetLastError(), ERROR_BAD_ARGUMENTS);
+	CHECK_EQ(VirtualQueryEx((HANDLE)0x1234, p, &ex, sizeof(ex)), 0);
+	CHECK_EQ(GetLastError(), ERROR_INVALID_HANDLE);
 	/* A range that runs into reserved memory writes nothing. */
 	CHECK(!WriteProcessMemory(self, p + 0x1ffe, "1234", 4, &n) && n == 0);
 	CHECK_EQ(GetLastError(), ERROR_PARTIAL_COPY);

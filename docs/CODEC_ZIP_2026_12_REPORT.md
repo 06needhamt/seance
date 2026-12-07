@@ -124,12 +124,16 @@ have the same problem with this copy of the file.
 ## Sunplus and GeoVision decoders checked against samples
 
 The sweep had no samples for the Sunplus (`sp4x_32`, `sp5x_32`,
-`sp6x_32`) or GeoVision (`GeoCodec`, `GXAMP4`) decoders, so it listed
-them as "decoder (no sample to check it)". streams.videolan.org has
-samples for most of them. Each was decoded with `seance decode` (the
-build of `f875c70`), and the pictures were checked by eye.
+`sp6x_32`) or GeoVision (`GeoCodec`, `GXAMP4`, `GX264`, `GXAVC`)
+decoders, so it listed them as "decoder (no sample to check it)".
+streams.videolan.org and samples.ffmpeg.org have samples for most of
+them. The paths below are under `samples.ffmpeg.org/` and the same under
+`streams.videolan.org/samples/`, except the three marked as only on
+samples.ffmpeg.org. Each was decoded with `seance decode` (the build
+of `f875c70`, plus `VirtualQueryEx` for `GXAVC.dll`), and the pictures
+were checked by eye.
 
-| Sample (under `streams.videolan.org/samples/`) | FourCC | DLL | Result |
+| Sample | FourCC | DLL | Result |
 |---|---|---|---|
 | `V-codecs/SP5x/sp5x_problem.avi` | SP54 | `sp5x_32.dll` | 10/10 frames, 320x240 |
 | `V-codecs/SP5x/sunplus_32bit_codec/img_0020.avi` | SP54 | `sp5x_32.dll` | 154/154 frames (a very dark night scene) |
@@ -137,6 +141,9 @@ build of `f875c70`), and the pictures were checked by eye.
 | `V-codecs/geov.avi` | GEOV | `GeoCodec.dll` | 91/91 frames, 720x240 |
 | `V-codecs/GMP4/clip5.avi` | GMP4 | `GXAMP4.dll` | 623/623 frames, 320x240 |
 | `V-codecs/GMP4/clip7.avi` | GMP4 | `GXAMP4.dll` | 682/682 frames |
+| `V-codecs/GMP4/Event20120111133101017.avi` (samples.ffmpeg.org only) | GMP4 | `GXAMP4.dll` | 1168/1168 frames, 360x240 |
+| `V-codecs/g264.avi` (samples.ffmpeg.org only) | G264 | `GX264.dll` | 5499/5499 frames, 320x240 |
+| `V-codecs/GAVC/GeoVision_camera.avi` (samples.ffmpeg.org only) | GAVC | `GXAVC.dll` | 190/190 frames, 1920x1080, once `VirtualQueryEx` was added |
 
 - **Sunplus:** the archive's `sp4x_32.dll`, `sp5x_32.dll` (1.2.2.1) and
   `sp6x_32.dll` are byte for byte the ones in the site's
@@ -156,12 +163,24 @@ build of `f875c70`), and the pictures were checked by eye.
   chunks are empty "no change" frames (58 of `clip5.avi`'s 623 hold
   data, and the output has exactly 59 distinct pictures). Every clip
   also carries a second stream, `txts` with handler `GRV.` (12–16
-  bytes a frame), which seance ignores. FFmpeg 6.1 reads these as MPEG-4
-  but stops at "header damaged": 9 of 91 GEOV frames and one GMP4 frame.
-  That one frame matches seance's at 35.9 dB.
+  bytes a frame), which seance ignores; `GeoVision_camera.avi` has a
+  `GPS.` one as well. FFmpeg 6.1 reads GEOV, GMP4 and G264 as MPEG-4
+  but stops at "header damaged": 9 of 91 GEOV frames, 1 of 623 and 8 of
+  1168 GMP4 frames, 36 of 5499 G264 frames. Its one `clip5.avi` frame
+  matches seance's at 35.9 dB, but its G264 picture is upside down and
+  its first `Event…avi` frame is garbage, where seance's are right.
+  GAVC is plain H.264 to FFmpeg, which decodes all 190 frames; seance's
+  output matches it at 54.6 dB.
+- **`GXAVC.dll` needed `kernel32!VirtualQueryEx`.** Its first call
+  stopped seance with "unimplemented function
+  kernel32.dll!VirtualQueryEx". seance now answers it for the current
+  process as `VirtualQuery` does, as it already does `VirtualAllocEx`
+  and `ReadProcessMemory`; another process handle fails with
+  `ERROR_INVALID_HANDLE`. `test_win32_extras` covers it.
 - **Still no samples:** SP4X, GJPG (`gjpg.dll`; `GXJPG.dll` was checked
-  with an MJPG sample) and GM20 (`GXGM20.dll`) have none in
-  streams.videolan.org's sample index (`samples/allsamples.txt`).
+  with an MJPG sample) and GM20 (`GXGM20.dll`) have none in either
+  site's sample index (`allsamples.txt`); no GeoVision clip on either
+  carries those FourCCs.
 
 `codecs.csv` and the TSVs are left as the sweep recorded them.
 
