@@ -121,6 +121,50 @@ short ("the file ends inside its relocations … (is it truncated?)"), so
 those four fail with that message again rather than crash. Windows would
 have the same problem with this copy of the file.
 
+## Sunplus and GeoVision decoders checked against samples
+
+The sweep had no samples for the Sunplus (`sp4x_32`, `sp5x_32`,
+`sp6x_32`) or GeoVision (`GeoCodec`, `GXAMP4`) decoders, so it listed
+them as "decoder (no sample to check it)". streams.videolan.org has
+samples for most of them. Each was decoded with `seance decode` (the
+build of `f875c70`), and the pictures were checked by eye.
+
+| Sample (under `streams.videolan.org/samples/`) | FourCC | DLL | Result |
+|---|---|---|---|
+| `V-codecs/SP5x/sp5x_problem.avi` | SP54 | `sp5x_32.dll` | 10/10 frames, 320x240 |
+| `V-codecs/SP5x/sunplus_32bit_codec/img_0020.avi` | SP54 | `sp5x_32.dll` | 154/154 frames (a very dark night scene) |
+| `V-codecs/SP61/test2.avi` | SP61 | `sp6x_32.dll` | 148/148 frames, clean |
+| `V-codecs/geov.avi` | GEOV | `GeoCodec.dll` | 91/91 frames, 720x240 |
+| `V-codecs/GMP4/clip5.avi` | GMP4 | `GXAMP4.dll` | 623/623 frames, 320x240 |
+| `V-codecs/GMP4/clip7.avi` | GMP4 | `GXAMP4.dll` | 682/682 frames |
+
+- **Sunplus:** the archive's `sp4x_32.dll`, `sp5x_32.dll` (1.2.2.1) and
+  `sp6x_32.dll` are byte for byte the ones in the site's
+  `drivers32/newcodecpack/`. The site also has two other `sp5x_32.dll`
+  builds, 1.1 (`V-codecs/SP5x/`) and 1.20010417
+  (`V-codecs/SP5x/sunplus_32bit_codec/`). All three builds decode both
+  SP54 samples to identical output. The output matches FFmpeg's `sp5x`
+  decoder: the picture is the same, but the DLL's RGB is a little darker
+  and higher in contrast, which gives 29.1 dB on `sp5x_problem.avi` and
+  24.1 dB on the dark `img_0020.avi`. FFmpeg has no SP61 decoder.
+  `sp4x_32.dll` still has no sample anywhere. `sp4x_32` and `sp6x_32`
+  refuse SP54, and only `sp6x_32` takes SP61, as expected.
+- **GeoVision:** `GeoCodec.dll` 8.4.1.0 from the archive (and its
+  identical `GeoCodec_ReadOnly.dll`) and 7.1.0.0 from the site's
+  `drivers32/` decode `geov.avi` to identical output. `GeoCodec.dll`
+  refuses GMP4; `GXAMP4.dll` decodes it. Most of a GMP4 clip's video
+  chunks are empty "no change" frames (58 of `clip5.avi`'s 623 hold
+  data, and the output has exactly 59 distinct pictures). Every clip
+  also carries a second stream, `txts` with handler `GRV.` (12–16
+  bytes a frame), which seance ignores. FFmpeg 6.1 reads these as MPEG-4
+  but stops at "header damaged": 9 of 91 GEOV frames and one GMP4 frame.
+  That one frame matches seance's at 35.9 dB.
+- **Still no samples:** SP4X, GJPG (`gjpg.dll`; `GXJPG.dll` was checked
+  with an MJPG sample) and GM20 (`GXGM20.dll`) have none in
+  streams.videolan.org's sample index (`samples/allsamples.txt`).
+
+`codecs.csv` and the TSVs are left as the sweep recorded them.
+
 ## What seance needs (by priority)
 
 ### S1. Missing Win32/CRT functions that are actually called
